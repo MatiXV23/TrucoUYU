@@ -79,8 +79,9 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   height: 100%;
   overflow: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: 16px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 .lobby-card {
   width: min(440px, 100%);
@@ -88,23 +89,78 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 24px;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 18px;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
 }
 .brand { display: flex; gap: 14px; align-items: center; }
-.brand h1 { font-size: 28px; }
-.brand p { margin: 2px 0 0; color: var(--muted); }
+.brand h1 { font-size: 28px; white-space: nowrap; }
+.brand p { margin: 2px 0 0; color: var(--muted); text-wrap: balance; }
 .field { display: grid; gap: 6px; }
 .field span, .lobby-block h2 { font: 600 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.lobby-card input, .lobby-card .btn { min-height: 50px; }
+.lobby-card input { font-size: 17px; }
 .lobby-block { display: grid; gap: 8px; }
 .row { display: flex; gap: 8px; }
-.row input { flex: 1; text-transform: uppercase; letter-spacing: 0.3em; font-weight: 700; text-align: center; }
+.row input { flex: 1; width: 0; text-transform: uppercase; letter-spacing: 0.3em; font-weight: 700; text-align: center; }
+.row input::placeholder { letter-spacing: 0.2em; font-weight: 600; }
+.row .btn { padding: 0 20px; }
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.btn.mode { display: grid; gap: 2px; padding: 12px 6px; }
-.btn.mode b { font-size: 24px; font-family: Georgia, serif; color: var(--gold); }
-.btn.mode small { color: var(--muted); font-weight: 500; }
-.lobby-status { margin: 0; text-align: center; color: var(--muted); min-height: 1.4em; }
+.btn.mode { display: grid; justify-items: center; gap: 2px; padding: 12px 6px; }
+.btn.mode b { font-size: 26px; line-height: 1.1; font-family: Georgia, serif; color: var(--gold); }
+.mode-text { display: grid; justify-items: center; }
+.mode-text strong { font-size: 13px; }
+.mode-text small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.lobby-status { margin: 0; text-align: center; color: var(--muted); }
+.lobby-status:empty { display: none; }
+
+/* Sin invitación lo primero es crear la sala; con un enlace de invitación, entrar a esa sala. */
+.brand { order: 0; }
+.field { order: 1; }
+#createBlock { order: 2; }
+.divider { order: 3; }
+#joinBlock { order: 4; }
+.lobby-status { order: 5; }
+#lobby.invited #joinBlock { order: 2; }
+#lobby.invited #createBlock { order: 4; }
+#lobby.invited #joinBtn { flex: 1.4; }
+
+@media (max-width: 520px) {
+  #lobby { place-items: start stretch; }
+  .lobby-card {
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    padding: 12px 4px;
+    gap: 20px;
+  }
+  .brand { flex-direction: column; text-align: center; gap: 10px; padding: 12px 0 4px; }
+  .brand img { width: 76px; height: 76px; }
+  .brand h1 { font-size: 32px; }
+  .brand p { font-size: 15px; }
+  .lobby-card input, .lobby-card .btn { min-height: 52px; }
+  .modes { grid-template-columns: 1fr; }
+  .btn.mode {
+    grid-template-columns: 44px 1fr auto;
+    justify-items: start;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    min-height: 64px;
+    text-align: left;
+  }
+  .btn.mode::after { content: "›"; font-size: 26px; line-height: 1; color: var(--muted); }
+  .btn.mode b { font-size: 30px; justify-self: center; }
+  .mode-text { justify-items: start; }
+  .mode-text strong { font-size: 16px; }
+  .mode-text small { font-size: 13px; }
+}
 
 /* ---------- Disposición del juego ---------- */
 
@@ -424,6 +480,28 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 #handInfo b { color: var(--gold); font-size: 16px; }
 
 #calls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.deal-info { align-self: center; font-size: 13px; }
+#pendingInfo {
+  justify-self: center;
+  max-width: 100%;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  background: rgba(255, 240, 210, 0.06);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#pendingInfo.mine {
+  color: #2a1a06;
+  background: var(--gold);
+  border-color: transparent;
+  animation: nudge 0.3s ease;
+}
+@keyframes nudge { from { transform: scale(0.85); opacity: 0; } }
 
 #ghost {
   position: fixed;
@@ -555,6 +633,18 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 .rank-text { font-size: 13px; }
 
 .settings { display: grid; gap: 12px; }
+
+#confirm { width: min(380px, calc(100vw - 32px)); }
+.confirm-box { margin: 0; padding: 20px; display: grid; gap: 12px; }
+.confirm-box h2 { font-size: 20px; }
+#confirmBody { color: var(--muted); }
+#confirmBody p { margin: 0 0 8px; }
+.link-input { width: 100%; font-size: 14px; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.confirm-actions .btn { min-width: 96px; padding: 10px 14px; }
+@media (max-width: 640px) {
+  .confirm-actions .btn { flex: 1; }
+}
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .seg { display: flex; gap: 4px; }
 .seg .btn { min-width: 44px; }

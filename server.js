@@ -44,6 +44,11 @@ const CALLS = {
   buenas: 'Son buenas',
   mazo: 'Me voy al mazo',
 };
+// Cantos que esperan respuesta (quiero / no quiero). El envido va antes que el truco, así que se
+// guardan por separado: si cantan envido con un truco pendiente, primero se responde el envido.
+const PENDING = { envido: 'envido', real: 'envido', falta: 'envido', contraflor: 'envido', alresto: 'envido', truco: 'truco', retruco: 'truco', vale4: 'truco' };
+const TRUCO_POINTS = { truco: 1, retruco: 2, vale4: 3 };
+const TRUCO_NAMES = { truco: 'truco', retruco: 'retruco', vale4: 'vale cuatro' };
 const SENAS = ['pieza', 'ancho_e', 'ancho_b', 'siete_e', 'siete_o', 'tres', 'flor', 'envido', 'nada'];
 
 // Geometría de la mesa: coordenadas con centro (0,0) y radio 1. El asiento 0 está abajo (ángulo 0)
@@ -134,6 +139,40 @@ function gather(room) {
   }
   room.deck = shuffle(room.cards.slice());
   room.muestra = null;
+  room.pending = { envido: null, truco: null };
+  room.hand = (room.hand || 0) + 1;
+}
+
+// El canto pendiente que le toca responder a un equipo (el envido primero).
+function answerable(room, team) {
+  for (const cat of ['envido', 'truco']) {
+    const call = room.pending[cat];
+    if (call && call.team !== team) return { cat, ...call };
+  }
+  return null;
+}
+
+function teamNames(room, team) {
+  const names = room.seats.map((id, k) => (id && k % 2 === team ? room.players.get(id).name : null)).filter(Boolean);
+  return names.length ? names.join(', ') : `equipo ${team + 1}`;
+}
+
+// No quisieron el truco: quien lo cantó se lleva los puntos y la mano se termina.
+function trucoRejected(room, call) {
+  const pts = TRUCO_POINTS[call.key];
+  room.score[call.team] = Math.min(room.target, room.score[call.team] + pts);
+  addLog(room, {
+    kind: 'deal',
+    text: `No quisieron el ${TRUCO_NAMES[call.key]}: ${pts} ${pts === 1 ? 'punto' : 'puntos'} para ${teamNames(room, call.team)} (${room.score[0]} a ${room.score[1]}). Se terminó la mano.`,
+  });
+  if (room.score[call.team] === room.target) addLog(room, { kind: 'deal', text: `¡Ganó el equipo ${call.team + 1}!` });
+  // Un momento para que se vea el "No quiero" antes de levantar las cartas (salvo que ya hayan repartido otra).
+  const hand = room.hand;
+  setTimeout(() => {
+    if (room.hand !== hand) return;
+    gather(room);
+    sync(room);
+  }, 2000);
 }
 
 function occupied(room) {
@@ -232,6 +271,7 @@ function viewFor(room, me) {
     dealer: room.dealer,
     mano: room.mano,
     nextDealer: room.nextDealer >= 0 && room.seats[room.nextDealer] ? room.nextDealer : -1,
+    pending: room.pending,
     score: room.score,
     target: room.target,
     handCounts,
@@ -419,6 +459,21 @@ function onMessage(ws, raw) {
       let text = CALLS[msg.key];
       if (msg.key === 'tantos' && Number.isInteger(msg.n) && msg.n >= 0 && msg.n <= 47) text = `Tengo ${msg.n}`;
       if (!text) return;
+      const team = p.seat % 2;
+      let rejected = null;
+      if (msg.key === 'quiero' || msg.key === 'noquiero') {
+        const call = answerable(room, team);
+        if (!call) return send(p.ws, { t: 'error', msg: 'No hay ningún canto para responder.' });
+        room.pending[call.cat] = null;
+        if (msg.key === 'noquiero' && call.cat === 'truco') rejected = call;
+      } else if (PENDING[msg.key]) {
+        room.pending[PENDING[msg.key]] = { key: msg.key, seat: p.seat, team, text };
+      } else if (msg.key === 'flor') {
+        room.pending.envido = null; // la flor anula el envido
+      } else if (msg.key === 'achico') {
+        const call = answerable(room, team);
+        if (call && call.cat === 'envido') room.pending.envido = null;
+      }
       if (msg.key === 'mazo') {
         for (const c of room.cards) {
           if (c.zone === 'hand' && c.seat === p.seat) {
@@ -426,11 +481,11 @@ function onMessage(ws, raw) {
             room.deck.unshift(c);
           }
         }
-        sync(room);
       }
       broadcast(room, { t: 'say', seat: p.seat, key: msg.key, text });
       addLog(room, { kind: 'say', ...by, text });
-      return;
+      if (rejected) trucoRejected(room, rejected);
+      return sync(room);
     }
     case 'sena': {
       if (!SENAS.includes(msg.key)) return;
@@ -440,9 +495,14 @@ function onMessage(ws, raw) {
       }
       return;
     }
-    case 'deal':
+    case 'deal': {
+      // Reparte solo a quien le toca (si está desconectado, cualquiera puede repartir por él).
+      const nd = room.nextDealer;
+      const turn = nd >= 0 && room.players.get(room.seats[nd]);
+      if (turn && turn.connected && nd !== p.seat) return send(p.ws, { t: 'error', msg: `Le toca repartir a ${turn.name}.` });
       deal(room, p);
       return sync(room);
+    }
     case 'gather':
       gather(room);
       addLog(room, { kind: 'sys', text: `${p.name} juntó las cartas.` });

@@ -102,6 +102,7 @@
         const code = room;
         leaveLocal();
         $('#codeInput').value = code || '';
+        setInvite(!!code);
         $('#lobbyStatus').textContent = 'Abriste esta sala en otra pestaña. Tocá «Entrar» para seguir jugando acá.';
       }
       reconnectTimer = setTimeout(connect, 1500);
@@ -186,6 +187,7 @@
     history.replaceState(null, '', location.pathname);
     $('#game').hidden = true;
     $('#lobby').hidden = false;
+    setInvite(false);
     closeMenu();
   }
 
@@ -340,6 +342,14 @@
       .concat('0 6px 14px rgba(0,0,0,.5)').join(',');
   }
 
+  // Repartir solo para quien le toca (o cualquiera en la primera mano, o si el que reparte se desconectó).
+  function dealTurn() {
+    const nd = S.nextDealer;
+    const dealerSeat = nd >= 0 ? S.seats[nd] : null;
+    const canDeal = seated() && (!dealerSeat || !dealerSeat.connected || nd === S.you.seat);
+    return { canDeal, dealerSeat };
+  }
+
   function myHand() {
     return S.cards.filter((c) => c.zone === 'hand').sort((a, b) => a.hi - b.hi);
   }
@@ -369,9 +379,12 @@
     });
     for (const n of existing.values()) n.remove();
     if (!hand.length) {
+      const { canDeal, dealerSeat } = dealTurn();
       const msg = !seated()
         ? 'Estás mirando. Tocá un lugar libre de la mesa para sentarte.'
-        : 'Sin cartas en la mano. Tocá «Repartir» para dar.';
+        : canDeal
+          ? 'Sin cartas en la mano. Tocá «Repartir» para dar.'
+          : `Sin cartas en la mano. Esperá a que reparta ${esc(dealerSeat.name)}.`;
       el.insertAdjacentHTML('beforeend', `<p class="empty-hand">${msg}</p>`);
     }
 
@@ -456,8 +469,24 @@
     const on = seated();
     $$('#calls .btn, .tools .btn').forEach((b) => (b.disabled = !on));
     $('#senasBtn').hidden = S.mode === 2;
-    const nd = S.nextDealer >= 0 ? S.nextDealer : S.you.seat;
-    $('#dealBtn').title = nd >= 0 ? `Reparte ${seatName(nd)}` : '';
+
+    const { canDeal, dealerSeat } = dealTurn();
+    $('#dealBtn').hidden = !canDeal;
+    $('#dealInfo').hidden = canDeal || !dealerSeat;
+    $('#dealInfo').textContent = dealerSeat ? `Reparte ${dealerSeat.name}` : '';
+
+    // Quiero / No quiero solo aparecen si el otro equipo cantó algo que todavía no se respondió.
+    const pending = ['envido', 'truco'].map((cat) => S.pending[cat]).filter(Boolean);
+    const toAnswer = on ? pending.find((c) => c.team !== teamOf(S.you.seat)) : null;
+    $$('[data-say="quiero"], [data-say="noquiero"]').forEach((b) => (b.hidden = !toAnswer));
+    const shown = toAnswer || pending[0];
+    $('#pendingInfo').hidden = !shown;
+    if (shown) {
+      $('#pendingInfo').classList.toggle('mine', !!toAnswer);
+      $('#pendingInfo').textContent = toAnswer
+        ? `${seatName(shown.seat)} cantó ${shown.text} — ¿querés?`
+        : `Esperando respuesta: ${shown.text}`;
+    }
     $('#standBtn').textContent = on ? 'Levantarme (mirar)' : 'Estás mirando';
     $('#standBtn').disabled = !on;
   }
@@ -606,6 +635,27 @@
     c.el.classList.remove('idle');
     clearTimeout(c.timer);
     c.timer = setTimeout(() => c.el.classList.add('idle'), 2500);
+  }
+
+  // Modal de confirmación propio (en lugar de confirm/prompt del navegador). Devuelve true si se acepta;
+  // tocar afuera, Escape o Cancelar cuentan como no.
+  function ask({ title, text = '', html = '', ok = 'Aceptar', cancel = 'Cancelar', danger = false, onOpen }) {
+    const dlg = $('#confirm');
+    $('#confirmTitle').textContent = title;
+    if (html) $('#confirmBody').innerHTML = html;
+    else $('#confirmBody').textContent = text;
+    $('#confirmOk').textContent = ok;
+    $('#confirmOk').className = `btn ${danger ? 'no' : 'primary'}`;
+    $('#confirmCancel').textContent = cancel;
+    $('#confirmCancel').hidden = !cancel;
+    closeMenu();
+    dlg.returnValue = '';
+    dlg.showModal();
+    $('#confirmOk').focus();
+    if (onOpen) onOpen(dlg);
+    return new Promise((resolve) => {
+      dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
+    });
   }
 
   let toastTimer;
@@ -880,12 +930,13 @@
     closeMenu();
   }
 
-  $('#calls').addEventListener('click', (e) => {
+  $('#calls').addEventListener('click', async (e) => {
     const b = e.target.closest('.btn');
     if (!b || needSeat()) return;
     if (b.dataset.menu) return openMenu(b, b.dataset.menu);
     closeMenu();
-    if (b.dataset.say === 'mazo' && myHand().length && !confirm('¿Te vas al mazo? Tus cartas vuelven al mazo.')) return;
+    if (b.dataset.say === 'mazo' && myHand().length &&
+      !(await ask({ title: '¿Te vas al mazo?', text: 'Tus cartas vuelven al mazo y no jugás esta mano.', ok: 'Me voy al mazo', danger: true }))) return;
     say(b.dataset.say);
   });
 
@@ -917,17 +968,19 @@
 
   // ---------- Botones de la mesa ----------
 
-  $('#dealBtn').addEventListener('click', () => {
+  $('#dealBtn').addEventListener('click', async () => {
     if (needSeat()) return;
-    if (cardsInHands() && !confirm('Todavía hay cartas en las manos. ¿Juntar y repartir de nuevo?')) return;
+    if (cardsInHands() &&
+      !(await ask({ title: '¿Repartir de nuevo?', text: 'Todavía hay cartas en las manos. Se juntan todas y se reparte otra mano.', ok: 'Repartir' }))) return;
     send({ t: 'deal' });
   });
   $('#showBtn').addEventListener('click', () => {
     if (!myHand().length) return toast('No tenés cartas en la mano.');
     send({ t: 'show' });
   });
-  $('#gatherBtn').addEventListener('click', () => {
-    if (S.cards.length && !confirm('¿Juntar todas las cartas al mazo?')) return;
+  $('#gatherBtn').addEventListener('click', async () => {
+    if (S.cards.length &&
+      !(await ask({ title: '¿Juntar las cartas?', text: 'Todas las cartas de la mesa y de las manos vuelven al mazo.', ok: 'Juntar', danger: true }))) return;
     send({ t: 'gather' });
   });
 
@@ -947,7 +1000,14 @@
       await navigator.clipboard.writeText(url);
       toast(`Enlace copiado: ${url}`);
     } catch {
-      prompt('Copiá este enlace y pasáselo a tus amigos:', url);
+      // Sin acceso al portapapeles (por ejemplo en http): se muestra el enlace seleccionado para copiarlo a mano.
+      ask({
+        title: 'Invitá a tus amigos',
+        html: `<p>Copiá este enlace y pasáselo:</p><input class="link-input" readonly value="${esc(url)}" aria-label="Enlace de la sala">`,
+        ok: 'Listo',
+        cancel: '',
+        onOpen: (dlg) => $('.link-input', dlg).select(),
+      });
     }
   });
 
@@ -991,11 +1051,12 @@
     renderSettings();
     $('#settings').showModal();
   });
-  $('#modeSeg').addEventListener('click', (e) => {
+  $('#modeSeg').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-n]');
     if (!b || Number(b.dataset.n) === S.mode) return;
-    if (!confirm(`¿Cambiar la mesa a ${b.dataset.n} jugadores? Se juntan las cartas.`)) return;
-    send({ t: 'mode', n: Number(b.dataset.n) });
+    const n = Number(b.dataset.n);
+    if (!(await ask({ title: `¿Mesa para ${n} jugadores?`, text: 'Se juntan las cartas y los que sobren quedan mirando.', ok: 'Cambiar' }))) return;
+    send({ t: 'mode', n });
     $('#settings').close();
   });
   $('#targetSeg').addEventListener('click', (e) => {
@@ -1013,8 +1074,8 @@
     sset('localStorage', 'truco.helper', prefs.helper ? '1' : '0');
     if (S) renderHand();
   });
-  $('#resetScoreBtn').addEventListener('click', () => {
-    if (!confirm('¿Poner el tanteador en cero?')) return;
+  $('#resetScoreBtn').addEventListener('click', async () => {
+    if (!(await ask({ title: '¿Reiniciar el tanteador?', text: 'Los dos equipos vuelven a cero.', ok: 'Reiniciar', danger: true }))) return;
     send({ t: 'resetScore' });
     $('#settings').close();
   });
@@ -1022,8 +1083,8 @@
     send({ t: 'stand' });
     $('#settings').close();
   });
-  $('#leaveBtn').addEventListener('click', () => {
-    if (!confirm('¿Salir de la sala?')) return;
+  $('#leaveBtn').addEventListener('click', async () => {
+    if (!(await ask({ title: '¿Salir de la sala?', text: 'Tu lugar queda libre para otro jugador.', ok: 'Salir', danger: true }))) return;
     send({ t: 'leave' });
     $('#settings').close();
     leaveLocal();
@@ -1037,6 +1098,14 @@
 
   function myName() {
     return nameInput.value.trim().slice(0, 18);
+  }
+
+  // Con un enlace de invitación, la entrada pone primero "entrar a la sala"; si no, "crear una sala".
+  function setInvite(invited) {
+    $('#lobby').classList.toggle('invited', invited);
+    $('#joinTitle').textContent = invited ? 'Te invitaron a una sala' : '¿Tenés un código?';
+    $('#joinBtn').textContent = invited ? 'Entrar a la sala' : 'Entrar';
+    $('#createTitle').textContent = invited ? 'O creá otra sala' : 'Crear una sala';
   }
 
   function requireName() {
@@ -1075,6 +1144,7 @@
 
   // Con ?sala=XXXX en el enlace se completa el código; si recargaste la página estando en esa sala, se vuelve a entrar sola.
   const urlRoom = (new URLSearchParams(location.search).get('sala') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  setInvite(!!urlRoom);
   if (urlRoom) {
     codeInput.value = urlRoom;
     if (myName() && sget('sessionStorage', 'truco.room') === urlRoom) room = urlRoom;

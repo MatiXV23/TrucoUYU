@@ -28,19 +28,21 @@
       </label>
 
       <section class="lobby-block" id="joinBlock">
-        <h2>Unirse a una sala</h2>
+        <h2 id="joinTitle">¿Tenés un código?</h2>
         <div class="row">
-          <input id="codeInput" maxlength="4" placeholder="CÓDIGO" autocomplete="off" spellcheck="false">
+          <input id="codeInput" maxlength="4" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Código de la sala">
           <button class="btn primary" id="joinBtn">Entrar</button>
         </div>
       </section>
 
-      <section class="lobby-block">
-        <h2>Crear una sala nueva</h2>
+      <div class="divider" aria-hidden="true"><span>o</span></div>
+
+      <section class="lobby-block" id="createBlock">
+        <h2 id="createTitle">Crear una sala</h2>
         <div class="modes">
-          <button class="btn mode" data-mode="2"><b>2</b><small>mano a mano</small></button>
-          <button class="btn mode" data-mode="4"><b>4</b><small>2 contra 2</small></button>
-          <button class="btn mode" data-mode="6"><b>6</b><small>3 contra 3</small></button>
+          <button class="btn mode" data-mode="2"><b>2</b><span class="mode-text"><strong>Mano a mano</strong><small>2 jugadores</small></span></button>
+          <button class="btn mode" data-mode="4"><b>4</b><span class="mode-text"><strong>2 contra 2</strong><small>4 jugadores</small></span></button>
+          <button class="btn mode" data-mode="6"><b>6</b><span class="mode-text"><strong>3 contra 3</strong><small>6 jugadores</small></span></button>
         </div>
       </section>
 
@@ -89,12 +91,14 @@
       <div id="handBar">
         <div class="tools">
           <button class="btn" id="dealBtn">Repartir</button>
+          <span class="deal-info muted" id="dealInfo" hidden></span>
           <button class="btn" id="showBtn" title="Poner tus cartas boca arriba en la mesa">Mostrar</button>
           <button class="btn ghost" id="gatherBtn" title="Juntar todas las cartas al mazo">Juntar</button>
         </div>
         <div id="hand" aria-label="Tu mano"></div>
         <div id="handInfo"></div>
       </div>
+      <div id="pendingInfo" role="status" hidden></div>
       <nav id="calls" aria-label="Cantos">
         <button class="btn call" data-menu="envido">Envido ▴</button>
         <button class="btn call" data-menu="flor">Flor ▴</button>
@@ -174,6 +178,17 @@
         <button class="btn no" id="leaveBtn">Salir de la sala</button>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="confirm" closedby="any" aria-labelledby="confirmTitle" aria-describedby="confirmBody">
+    <form method="dialog" class="confirm-box">
+      <h2 id="confirmTitle"></h2>
+      <div id="confirmBody"></div>
+      <div class="confirm-actions">
+        <button class="btn" value="cancel" id="confirmCancel">Cancelar</button>
+        <button class="btn primary" value="ok" id="confirmOk">Aceptar</button>
+      </div>
+    </form>
   </dialog>
 
   <script src="cards.js"></script>
