@@ -93,6 +93,7 @@
         <div class="tools">
           <button class="btn" id="dealBtn">Repartir</button>
           <span class="deal-info muted" id="dealInfo" hidden></span>
+          <button class="btn primary" id="duelDoneBtn" hidden>Terminamos</button>
           <button class="btn" id="showBtn" title="Poner tus cartas boca arriba en la mesa">Mostrar</button>
           <button class="btn ghost" id="gatherBtn" title="Juntar todas las cartas al mazo">Juntar</button>
         </div>
@@ -108,6 +109,7 @@
         <button class="btn call no" data-say="noquiero">No quiero</button>
         <button class="btn call" data-menu="tantos">Tantos ▴</button>
         <button class="btn call" data-menu="senas" id="senasBtn">Señas ▴</button>
+        <button class="btn call" data-menu="frases">Frases ▴</button>
         <button class="btn call ghost" data-say="mazo">Al mazo</button>
       </nav>
     </section>
@@ -146,10 +148,10 @@
         <li><b>Repartir:</b> junta, mezcla, da 3 cartas a cada uno empezando por la mano y da vuelta la muestra. El mazo pasa a la derecha solo.</li>
         <li><b>Cantos:</b> los botones de abajo muestran un globo sobre tu lugar y quedan en el registro.</li>
         <li><b>Señas:</b> solo las ven tus compañeros.</li>
-        <li><b>Rondas pico (3 contra 3):</b> mientras ningún equipo está en las buenas se alternan una mano redonda y una pico. En la pico cada uno juega mano a mano contra el que tiene enfrente (⚔ marca los duelos) y los cantos se responden dentro de cada duelo.</li>
-        <li><b>Tanteador:</b> se anota a mano con los botones + y −, como con los porotos.</li>
+        <li><b>Rondas pico (3 contra 3):</b> mientras ningún equipo está en las buenas se alternan una mano redonda y una pico. En la pico cada uno juega mano a mano contra el que tiene enfrente (las parejas son siempre las mismas), de a una pareja por vez: primero la de la mano y después siguiendo la ronda (⚔ 1, 2 y 3). Los que esperan ven sus cartas recién cuando les toca. En los dos primeros mano a mano las muestras van tapadas (solo las ve el rival); las demás cartas se juegan a la vista. Cuando un mano a mano se define, pasa solo la siguiente pareja.</li>
+        <li><b>Tanteador:</b> al terminar cada mano se anotan solos el envido, la flor y el truco, con el detalle en el chat. Los botones + y − sirven para corregir.</li>
       </ul>
-      <p class="muted">La mesa no impone reglas: igual que en una mesa de verdad, los jugadores se encargan de cantar y anotar.</p>
+      <p class="muted">Los cantos los hacen los jugadores; la mesa lleva las bazas, define la mano y anota los puntos.</p>
     </div>
   </dialog>
 
@@ -193,6 +195,7 @@
     </form>
   </dialog>
 
+  <script src="rules.js"></script>
   <script src="cards.js"></script>
   <script src="app.js"></script>
 </body>

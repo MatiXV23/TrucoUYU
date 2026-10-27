@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
+const rules = require('./public/rules.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -49,7 +50,10 @@ const CALLS = {
 const PENDING = { envido: 'envido', real: 'envido', falta: 'envido', contraflor: 'envido', alresto: 'envido', truco: 'truco', retruco: 'truco', vale4: 'truco' };
 const TRUCO_POINTS = { truco: 1, retruco: 2, vale4: 3 };
 const TRUCO_NAMES = { truco: 'truco', retruco: 'retruco', vale4: 'vale cuatro' };
-const SENAS = ['pieza', 'ancho_e', 'ancho_b', 'siete_e', 'siete_o', 'tres', 'flor', 'envido', 'nada'];
+const TRUCO_LEVELS = { 2: 'Truco', 3: 'Retruco', 4: 'Vale cuatro' };
+const ENVIDO_POINTS = { envido: 2, real: 3 };
+const ENVIDO_NAMES = { envido: 'Envido', real: 'Real envido', falta: 'Falta envido' };
+const SENAS = ['p2', 'p4', 'p5', 'p11', 'p10', 'unos', 'sietes', 'tres', 'dos', 'uno'];
 
 // Geometría de la mesa: coordenadas con centro (0,0) y radio 1. El asiento 0 está abajo (ángulo 0)
 // y los ángulos crecen hacia la derecha de cada jugador (sentido en que se juega al truco).
@@ -140,15 +144,47 @@ function gather(room) {
   room.deck = shuffle(room.cards.slice());
   room.muestra = null;
   room.pending = {};
+  room.duel = null;
+  room.games = null;
+  room.dealt = {};
+  room.scored = true;
   room.hand = (room.hand || 0) + 1;
 }
 
 // ---------- Rondas pico (3 contra 3) ----------
-// Mientras ningún equipo está en las buenas se alternan una mano redonda (todos juntos) y una pico,
-// en la que cada uno juega mano a mano contra el que tiene enfrente. Después, solo redondas.
+// Mientras ningún equipo está en las buenas se alternan una mano redonda (todos juntos) y una pico.
+// En la pico cada uno juega mano a mano contra el que tiene enfrente: las parejas son fijas toda la
+// partida (0-3, 1-4, 2-5) y juegan de a una, empezando por la de la mano y siguiendo la ronda.
+// Los que esperan no ven sus cartas hasta que les toca, y en los dos primeros mano a mano las muestras
+// van tapadas (solo las ve el rival), así los que juegan después no saben cuáles ya salieron.
 
 const isPico = (room) => room.round === 'pico';
 const rivalOf = (seat) => (seat + 3) % 6;
+const pairOf = (seat) => seat % 3;
+const pairSeats = (pair) => [pair, pair + 3];
+
+function activePair(room) {
+  return isPico(room) && room.duel && room.duel.active < room.duel.order.length ? room.duel.order[room.duel.active] : null;
+}
+
+// Lugar de la pareja de un asiento en el orden de la pico (0, 1 o 2), o -1 si no es pico.
+const duelIndex = (room, seat) => (isPico(room) && room.duel ? room.duel.order.indexOf(pairOf(seat)) : -1);
+const hidesPiezas = (room, seat) => duelIndex(room, seat) >= 0 && duelIndex(room, seat) < 2;
+const handHidden = (room, seat) => duelIndex(room, seat) > room.duel?.active;
+const duelNames = (room, pair) => `${seatName(room, pair)} y ${seatName(room, pair + 3)}`;
+
+function finishDuel(room, pair) {
+  if (activePair(room) !== pair) return;
+  room.duel.active++;
+  if (activePair(room) === null) endRound(room);
+}
+
+function waitTurn(room, p) {
+  const pair = activePair(room);
+  if (pair === null || pairOf(p.seat) === pair) return false;
+  send(p.ws, { t: 'error', msg: `Esperá tu turno: ahora juegan ${duelNames(room, pair)}.` });
+  return true;
+}
 
 function nextRoundType(room) {
   if (room.mode !== 6 || Math.max(...room.score) >= room.target / 2) return 'redonda';
@@ -180,34 +216,154 @@ function teamNames(room, team) {
   return names.length ? names.join(', ') : `equipo ${team + 1}`;
 }
 
-// No quisieron el truco: quien lo cantó se lleva los puntos y la mano se termina.
-// En una ronda pico solo se termina ese duelo; los otros dos siguen jugando.
-function trucoRejected(room, call) {
-  const pts = TRUCO_POINTS[call.key];
-  room.score[call.team] = Math.min(room.target, room.score[call.team] + pts);
-  const pico = isPico(room);
-  const duel = pico ? ` (${seatName(room, call.seat)} contra ${seatName(room, rivalOf(call.seat))})` : '';
-  addLog(room, {
-    kind: 'deal',
-    text: `No quisieron el ${TRUCO_NAMES[call.key]}${duel}: ${pts} ${pts === 1 ? 'punto' : 'puntos'} para ${teamNames(room, call.team)} (${room.score[0]} a ${room.score[1]}). ${pico ? 'Se terminó ese mano a mano.' : 'Se terminó la mano.'}`,
-  });
-  if (room.score[call.team] === room.target) addLog(room, { kind: 'deal', text: `¡Ganó el equipo ${call.team + 1}!` });
-  // Un momento para que se vea el "No quiero" antes de levantar las cartas (salvo que ya hayan repartido otra).
-  const hand = room.hand;
-  const duelSeats = [call.seat, rivalOf(call.seat)];
-  setTimeout(() => {
-    if (room.hand !== hand) return;
-    if (!pico) gather(room);
-    else {
-      for (const c of room.cards) {
-        if (c.zone !== 'deck' && c.id !== room.muestra && duelSeats.includes(c.seat)) {
-          Object.assign(c, { zone: 'deck', seat: -1, up: false });
-          room.deck.unshift(c);
-        }
+// ---------- Arbitraje: bazas, fin de la mano y puntos ----------
+// Cada ámbito (toda la mesa en una redonda, cada pareja en una pico) lleva su juego: las bazas, el truco
+// querido, el envido y las flores. Al terminar la mano se anotan los puntos con un desglose en el chat;
+// el tanteador se puede seguir corrigiendo a mano.
+
+function newGame(seats, mano) {
+  return { seats, mano, plays: {}, trickCards: [[], [], []], tricks: [], lead: mano, level: 1, envido: null, flores: [], contra: null, folded: [], rejected: null, result: null };
+}
+
+const gameOf = (room, seat) => room.games && room.games[scopeOf(room, seat)];
+const dist = (from, seat) => (seat - from + 6) % 6;
+const faltaPoints = (room) => Math.max(1, room.target - Math.max(...room.score));
+const envidoPoints = (room, keys) => (keys.includes('falta') ? faltaPoints(room) : keys.reduce((t, k) => t + ENVIDO_POINTS[k], 0));
+
+// La carta número k que tira cada jugador va a la baza k.
+function recordPlay(room, p, c, forcedDown) {
+  const g = gameOf(room, p.seat);
+  if (!g || g.result || !g.seats.includes(p.seat)) return;
+  const t = g.plays[p.seat] || 0;
+  if (t >= 3) return;
+  g.plays[p.seat] = t + 1;
+  // Tapar una carta a propósito la deja sin valor; las muestras tapadas de la pico valen igual.
+  const power = c.up || forcedDown ? rules.power(c, room.muestraCard) : 0;
+  g.trickCards[t].push({ seat: p.seat, id: c.id, power });
+  resolveTricks(room, g);
+}
+
+// Una carta que vuelve a la mano sale de la baza, si esa baza todavía no se definió.
+function unrecordPlay(room, c) {
+  for (const g of Object.values(room.games || {})) {
+    for (let t = g.tricks.length; t < 3; t++) {
+      const i = g.trickCards[t].findIndex((x) => x.id === c.id);
+      if (i >= 0) {
+        g.trickCards[t].splice(i, 1);
+        g.plays[c.seat]--;
+        return;
       }
     }
-    sync(room);
-  }, 2000);
+  }
+}
+
+function resolveTricks(room, g) {
+  while (!g.result && g.tricks.length < 3) {
+    const cards = g.trickCards[g.tricks.length];
+    const playing = g.seats.filter((x) => !g.folded.includes(x));
+    if (!playing.every((x) => cards.some((c) => c.seat === x))) return;
+    const best = [-1, -1];
+    const bestSeat = [null, null];
+    for (const c of cards) {
+      if (c.power > best[c.seat % 2]) {
+        best[c.seat % 2] = c.power;
+        bestSeat[c.seat % 2] = c.seat;
+      }
+    }
+    const winner = best[0] === best[1] ? -1 : best[0] > best[1] ? 0 : 1;
+    g.tricks.push(winner);
+    if (winner >= 0) g.lead = bestSeat[winner];
+    const hand = rules.handWinner(g.tricks, g.mano % 2);
+    if (hand !== null) decide(room, g, hand, g.level, 'mano');
+  }
+}
+
+// Se definió la mano de un ámbito. En la redonda se anotan los puntos; en la pico pasa la siguiente pareja
+// (y se anota todo junto al terminar la ronda, para no revelar nada antes de tiempo).
+function decide(room, g, team, points, reason) {
+  if (g.result) return;
+  g.result = { team, points, reason };
+  const hand = room.hand;
+  const early = reason !== 'mano';
+  if (isPico(room)) {
+    const pair = pairOf(g.seats[0]);
+    setTimeout(() => {
+      if (room.hand !== hand) return;
+      finishDuel(room, pair);
+      sync(room);
+    }, early ? 2000 : 2500);
+    return;
+  }
+  endRound(room);
+  // Con un "no quiero" o al mazo se levantan las cartas para que reparta el que sigue.
+  if (early) {
+    setTimeout(() => {
+      if (room.hand !== hand) return;
+      gather(room);
+      sync(room);
+    }, 2000);
+  }
+}
+
+// Anota la mano y deja una línea en el chat, por ejemplo "Envido +2 Nos (35) · Truco +2 Ellos".
+// Cada renglón va con el equipo; el navegador lo muestra como Nos / Ellos (en la pico, con el nombre).
+function endRound(room) {
+  if (room.scored || !room.games) return;
+  room.scored = true;
+  const pico = isPico(room);
+  const add = [0, 0];
+  const items = [];
+  const m = room.muestraCard;
+  for (const g of Object.values(room.games)) {
+    const credit = (team, pts, label, detail = null) => {
+      add[team] += pts;
+      items.push({ label, pts, team, detail, who: pico ? seatName(room, g.seats.find((x) => x % 2 === team)) : null });
+    };
+    // Ganador entre los dos equipos según un valor; empate: el más cerca de la mano.
+    const priority = g.seats.slice().sort((a, b) => dist(g.mano, a) - dist(g.mano, b));
+    const winnerBy = (valueOf) => {
+      const [a, b] = [0, 1].map((t) => priority.filter((x) => x % 2 === t).reduce((w, x) => (w === null || valueOf(x) > valueOf(w) ? x : w), null));
+      if (a === null || b === null) return a ?? b;
+      if (valueOf(a) !== valueOf(b)) return valueOf(a) > valueOf(b) ? a : b;
+      return priority.indexOf(a) < priority.indexOf(b) ? a : b;
+    };
+
+    if (g.flores.length) {
+      // La flor anula el envido.
+      const florOf = (x) => (g.flores.includes(x) ? rules.flor(room.dealt[x], m) : -1);
+      if (g.contra && new Set(g.flores.map((x) => x % 2)).size === 2) {
+        const w = winnerBy(florOf);
+        credit(w % 2, g.contra === 'alresto' ? faltaPoints(room) : 6, g.contra === 'alresto' ? 'Contraflor al resto' : 'Contraflor', florOf(w));
+      } else {
+        for (const x of g.flores) credit(x % 2, 3, 'Flor', florOf(x));
+      }
+    } else if (g.envido && g.envido.status !== 'pending') {
+      const keys = g.envido.chain.map((c) => c.key);
+      const name = keys.includes('falta') ? ENVIDO_NAMES.falta : keys.includes('real') ? ENVIDO_NAMES.real : ENVIDO_NAMES.envido;
+      if (g.envido.status === 'quiero') {
+        const tantosOf = (x) => rules.envido(room.dealt[x] || [], m);
+        const w = winnerBy(tantosOf);
+        credit(w % 2, envidoPoints(room, keys), name, tantosOf(w));
+      } else {
+        const caller = g.envido.chain[g.envido.chain.length - 1].team;
+        credit(caller, keys.length > 1 ? envidoPoints(room, keys.slice(0, -1)) : 1, `${name} no querido`);
+      }
+    }
+
+    if (g.result) {
+      const { team, points, reason } = g.result;
+      const label = reason === 'noquiero' ? `${TRUCO_LEVELS[TRUCO_POINTS[g.rejected] + 1]} no querido`
+        : reason === 'mazo' ? 'Mazo' : g.level > 1 ? TRUCO_LEVELS[g.level] : 'Mano';
+      credit(team, points, label);
+    } else {
+      items.push({ label: 'Sin terminar', pts: 0, team: null, who: pico ? duelNames(room, pairOf(g.seats[0])) : null });
+    }
+  }
+  for (const t of [0, 1]) room.score[t] = Math.min(room.target, room.score[t] + add[t]);
+  const text = items.map((i) => (i.team === null ? `${i.label}${i.who ? ` (${i.who})` : ''}`
+    : `${i.label} +${i.pts} ${i.who || teamNames(room, i.team)}${i.detail != null ? ` (${i.detail})` : ''}`)).join(' · ');
+  addLog(room, { kind: 'result', items, text });
+  for (const t of [0, 1]) if (add[t] && room.score[t] === room.target) addLog(room, { kind: 'deal', text: `¡Ganó ${teamNames(room, t)}!` });
 }
 
 function occupied(room) {
@@ -230,6 +386,7 @@ function deal(room, p) {
   if (!occ.length) return;
   let dealer = room.nextDealer;
   if (dealer < 0 || !room.seats[dealer]) dealer = p.seat >= 0 ? p.seat : occ[0];
+  endRound(room); // si la mano anterior quedó sin anotar, se anota lo que se pueda
   const roundType = nextRoundType(room);
   gather(room);
   room.round = roundType;
@@ -243,6 +400,15 @@ function deal(room, p) {
   for (let round = 0; round < 3; round++) {
     for (const seat of order) Object.assign(room.deck.pop(), { zone: 'hand', seat, hi: round });
   }
+  for (const seat of order) room.dealt[seat] = room.cards.filter((c) => c.zone === 'hand' && c.seat === seat).map((c) => ({ s: c.s, r: c.r }));
+  // Orden de los mano a mano de la pico: el de la mano primero y después siguiendo la ronda.
+  const pairs = [...new Set(order.map(pairOf))].filter((pair) => pairSeats(pair).every((x) => room.seats[x]));
+  room.duel = isPico(room) ? { order: pairs, active: 0 } : null;
+  const byOrder = (seats) => seats.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  room.games = isPico(room)
+    ? Object.fromEntries(pairs.map((pair) => [String(pair), newGame(byOrder(pairSeats(pair)), byOrder(pairSeats(pair))[0])]))
+    : { all: newGame(order.slice(), mano) };
+  room.scored = false;
 
   const a = seatAngle(room, dealer);
   const p0 = polar(0.2, a);
@@ -251,8 +417,9 @@ function deal(room, p) {
   const off = 0.07;
   Object.assign(m, { zone: 'table', seat: -1, up: true, z: 1, rot: -a + 90, x: p0.x + Math.cos(rad(a)) * off, y: p0.y - Math.sin(rad(a)) * off });
   room.muestra = m.id;
-  const kind = room.mode === 6 ? (isPico(room) ? 'Ronda pico (mano a mano). ' : 'Ronda redonda. ') : '';
-  addLog(room, { kind: 'deal', text: `${kind}Reparte ${seatName(room, dealer)}. Es mano ${seatName(room, mano)}. Muestra: ${cardName(m)}.` });
+  room.muestraCard = { s: m.s, r: m.r };
+  const kind = room.mode === 6 ? (isPico(room) ? 'Pico · ' : 'Redonda · ') : '';
+  addLog(room, { kind: 'deal', text: `${kind}Reparte ${seatName(room, dealer)} · muestra ${cardName(m)}` });
 }
 
 function seatName(room, seat) {
@@ -286,11 +453,14 @@ function viewFor(room, me) {
     if (c.zone === 'deck') continue;
     if (c.zone === 'hand') {
       handCounts[c.seat]++;
-      if (c.seat === mySeat) cards.push({ id: c.id, zone: 'hand', seat: c.seat, s: c.s, r: c.r, hi: c.hi });
+      // En la pico, la pareja que espera no ve sus cartas hasta que le toca.
+      if (c.seat === mySeat) cards.push(handHidden(room, c.seat) ? { id: c.id, zone: 'hand', seat: c.seat, hi: c.hi } : { id: c.id, zone: 'hand', seat: c.seat, s: c.s, r: c.r, hi: c.hi });
       continue;
     }
     const v = { id: c.id, zone: 'table', seat: c.seat, x: c.x, y: c.y, rot: c.rot, up: c.up, z: c.z };
-    if (c.up || (mySeat >= 0 && c.seat === mySeat)) Object.assign(v, { s: c.s, r: c.r });
+    // Una carta tapada la ve su dueño y, en la pico, también su rival del mano a mano.
+    const peek = mySeat >= 0 && (c.seat === mySeat || (isPico(room) && c.seat >= 0 && rivalOf(c.seat) === mySeat));
+    if (c.up || peek) Object.assign(v, { s: c.s, r: c.r });
     cards.push(v);
   }
   return {
@@ -311,6 +481,10 @@ function viewFor(room, me) {
     nextDealer: room.nextDealer >= 0 && room.seats[room.nextDealer] ? room.nextDealer : -1,
     pending: room.pending,
     round: room.round || null,
+    duel: room.duel,
+    games: Object.fromEntries(Object.entries(room.games || {}).map(([k, g]) => [k, {
+      tricks: g.tricks, lead: g.lead, decided: !!g.result, played: g.trickCards[Math.min(g.tricks.length, 2)].map((c) => c.seat),
+    }])),
     nextRound: nextRoundType(room),
     score: room.score,
     target: room.target,
@@ -500,18 +674,33 @@ function onMessage(ws, raw) {
       let text = CALLS[msg.key];
       if (msg.key === 'tantos' && Number.isInteger(msg.n) && msg.n >= 0 && msg.n <= 47) text = `Tengo ${msg.n}`;
       if (!text) return;
+      if (waitTurn(room, p)) return;
       const team = p.seat % 2;
       const pending = pendingFor(room, p.seat);
+      const g = gameOf(room, p.seat);
       let rejected = null;
       if (msg.key === 'quiero' || msg.key === 'noquiero') {
         const call = answerable(room, p.seat);
         if (!call) return send(p.ws, { t: 'error', msg: 'No hay ningún canto para responder.' });
         pending[call.cat] = null;
-        if (msg.key === 'noquiero' && call.cat === 'truco') rejected = call;
+        const yes = msg.key === 'quiero';
+        if (g && call.cat === 'truco') {
+          if (yes) g.level = TRUCO_POINTS[call.key] + 1;
+          else rejected = call;
+        } else if (g && (call.key === 'contraflor' || call.key === 'alresto')) {
+          if (yes) g.contra = call.key;
+        } else if (g && g.envido) {
+          g.envido.status = yes ? 'quiero' : 'noquiero';
+        }
       } else if (PENDING[msg.key]) {
         pending[PENDING[msg.key]] = { key: msg.key, seat: p.seat, team, text };
+        if (g && ENVIDO_NAMES[msg.key]) {
+          g.envido = g.envido || { chain: [], status: 'pending' };
+          if (g.envido.status === 'pending') g.envido.chain.push({ key: msg.key, team });
+        }
       } else if (msg.key === 'flor') {
         pending.envido = null; // la flor anula el envido
+        if (g && rules.flor(room.dealt[p.seat] || [], room.muestraCard) !== null && !g.flores.includes(p.seat)) g.flores.push(p.seat);
       } else if (msg.key === 'achico') {
         const call = answerable(room, p.seat);
         if (call && call.cat === 'envido') pending.envido = null;
@@ -526,7 +715,16 @@ function onMessage(ws, raw) {
       }
       broadcast(room, { t: 'say', seat: p.seat, key: msg.key, text });
       addLog(room, { kind: 'say', ...by, text });
-      if (rejected) trucoRejected(room, rejected);
+      if (rejected) {
+        g.rejected = rejected.key;
+        decide(room, g, rejected.team, TRUCO_POINTS[rejected.key], 'noquiero');
+      }
+      // Al mazo: si se fue todo el equipo (o el jugador, en la pico), la mano es del otro.
+      if (msg.key === 'mazo' && g && !g.result && g.seats.includes(p.seat) && !g.folded.includes(p.seat)) {
+        g.folded.push(p.seat);
+        if (g.seats.filter((x) => x % 2 === team).every((x) => g.folded.includes(x))) decide(room, g, 1 - team, g.level, 'mazo');
+        else resolveTricks(room, g);
+      }
       return sync(room);
     }
     case 'sena': {
@@ -551,17 +749,28 @@ function onMessage(ws, raw) {
       return sync(room);
     case 'play': {
       const c = findCard(room, msg.id);
-      if (!c || c.zone !== 'hand' || c.seat !== p.seat) return;
+      if (!c || c.zone !== 'hand' || c.seat !== p.seat || waitTurn(room, p)) return;
       const pos = isNum(msg.x) && isNum(msg.y)
         ? { x: clamp(msg.x, -1, 1), y: clamp(msg.y, -1, 1), rot: -seatAngle(room, p.seat) }
         : freeSlot(room, p.seat, 0);
-      Object.assign(c, pos, { zone: 'table', up: !!msg.up, z: ++room.z });
+      // En los dos primeros mano a mano de la pico las muestras van tapadas.
+      const forcedDown = hidesPiezas(room, p.seat) && rules.isPieza(c, room.muestraCard);
+      Object.assign(c, pos, { zone: 'table', up: !!msg.up && !forcedDown, z: ++room.z });
       broadcast(room, { t: 'sfx', kind: 'card' });
+      recordPlay(room, p, c, forcedDown);
+      return sync(room);
+    }
+    case 'duelDone': {
+      const pair = activePair(room);
+      if (pair === null || pairOf(p.seat) !== pair) return;
+      finishDuel(room, pair);
       return sync(room);
     }
     case 'show': {
+      if (waitTurn(room, p)) return;
       const hand = room.cards.filter((c) => c.zone === 'hand' && c.seat === p.seat).sort((a, b) => a.hi - b.hi);
-      for (const c of hand) Object.assign(c, freeSlot(room, p.seat, 3), { zone: 'table', up: true, z: ++room.z });
+      const hide = (c) => hidesPiezas(room, p.seat) && rules.isPieza(c, room.muestraCard);
+      for (const c of hand) Object.assign(c, freeSlot(room, p.seat, 3), { zone: 'table', up: !hide(c), z: ++room.z });
       if (hand.length) addLog(room, { kind: 'sys', text: `${p.name} mostró sus cartas.` });
       return sync(room);
     }
@@ -589,6 +798,9 @@ function onMessage(ws, raw) {
     case 'flip': {
       const c = findCard(room, msg.id);
       if (!c || c.zone !== 'table' || (c.seat !== p.seat && c.seat !== -1)) return;
+      if (!c.up && hidesPiezas(room, c.seat) && rules.isPieza(c, room.muestraCard)) {
+        return send(p.ws, { t: 'error', msg: 'En la pico, las muestras de los dos primeros mano a mano van tapadas.' });
+      }
       c.up = !c.up;
       broadcast(room, { t: 'sfx', kind: 'card' });
       return sync(room);
@@ -596,6 +808,7 @@ function onMessage(ws, raw) {
     case 'take': {
       const c = findCard(room, msg.id);
       if (!c || c.zone !== 'table' || c.seat !== p.seat) return;
+      unrecordPlay(room, c);
       const hi = Math.max(-1, ...room.cards.filter((h) => h.zone === 'hand' && h.seat === p.seat).map((h) => h.hi)) + 1;
       Object.assign(c, { zone: 'hand', up: false, hi });
       return sync(room);
@@ -628,7 +841,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('No encontrado');
     }
-    if (pathname === '/index.html') data = Buffer.from(data.toString().replace(/(src|href)="(app\.js|cards\.js|style\.css)"/g, `$1="$2?v=${ASSET_VERSION}"`));
+    if (pathname === '/index.html') data = Buffer.from(data.toString().replace(/(src|href)="(app\.js|cards\.js|rules\.js|style\.css)"/g, `$1="$2?v=${ASSET_VERSION}"`));
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
   });
@@ -637,7 +850,7 @@ const server = http.createServer((req, res) => {
 // Cloudflare cachea JS y CSS por horas aunque pidamos no-cache: el HTML (que no se cachea) los pide
 // con ?v=<hash del contenido>, así cada versión nueva usa otra URL.
 const ASSET_VERSION = crypto.createHash('sha1')
-  .update(['app.js', 'cards.js', 'style.css'].map((f) => fs.readFileSync(path.join(PUBLIC_DIR, f))).join(''))
+  .update(['app.js', 'cards.js', 'rules.js', 'style.css'].map((f) => fs.readFileSync(path.join(PUBLIC_DIR, f))).join(''))
   .digest('hex')
   .slice(0, 10);
 

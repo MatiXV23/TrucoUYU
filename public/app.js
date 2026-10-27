@@ -19,17 +19,22 @@
     truco: [['truco', 'Truco'], ['retruco', 'Quiero retruco'], ['vale4', 'Quiero vale cuatro']],
   };
   // [gesto, descripción del gesto, qué significa]
+  // Señas: [gesto, espejado (el mismo gesto para el otro lado), qué significa].
   const SENAS = {
-    ancho_e: ['🤨', 'Levanta las cejas', '1 de espada'],
-    ancho_b: ['😉', 'Guiña un ojo', '1 de basto'],
-    siete_e: ['😏', 'Tuerce la boca a la derecha', '7 de espada'],
-    siete_o: ['😒', 'Tuerce la boca a la izquierda', '7 de oro'],
-    tres: ['😬', 'Muerde el labio', 'Un 3'],
-    pieza: ['😛', 'Saca la punta de la lengua', 'Una pieza'],
-    flor: ['😮‍💨', 'Infla los cachetes', 'Flor'],
-    envido: ['🙂', 'Sonríe', 'Buen envido'],
-    nada: ['😑', 'Cierra los ojos', 'Nada'],
+    p2: ['🤨', false, '2 de la muestra'],
+    p4: ['😙', false, '4 de la muestra'],
+    p5: ['🐽', false, '5 de la muestra'],
+    p11: ['😉', false, '11 de la muestra'],
+    p10: ['😉', true, '10 de la muestra'],
+    unos: ['😏', false, '1 de espada o de basto'],
+    sietes: ['😏', true, '7 de espada o de oro'],
+    tres: ['😩', false, '3'],
+    dos: ['😮', false, '2'],
+    uno: ['😛', false, '1'],
   };
+  const senaFace = ([emoji, mirrored]) => `<span class="emo${mirrored ? ' mirror' : ''}">${emoji}</span>`;
+  const FRASES = ['Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
+    'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?'];
 
   // ---------- Preferencias y almacenamiento ----------
 
@@ -40,15 +45,21 @@
     try { window[area].setItem(k, v); } catch { /* sin almacenamiento: seguimos igual */ }
   }
 
-  let pid = sget('sessionStorage', 'truco.pid');
+  // La demo local (demo.html) abre varios jugadores en la misma pestaña: cada uno llega con su
+  // ?jugador=<id> y ?nombre=, y el primero con ?crear=<2|4|6> para armar la sala.
+  const params = new URLSearchParams(location.search);
+  const demoPid = /^[a-z0-9]{8,40}$/i.test(params.get('jugador') || '') ? params.get('jugador') : null;
+
+  let pid = demoPid || sget('sessionStorage', 'truco.pid');
   if (!pid) {
     pid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
     sset('sessionStorage', 'truco.pid', pid);
   }
   const prefs = {
-    sound: sget('localStorage', 'truco.sound') !== '0',
+    sound: demoPid ? params.get('sonido') === '1' : sget('localStorage', 'truco.sound') !== '0',
     helper: sget('localStorage', 'truco.helper') !== '0',
   };
+  let pendingCreate = 0;
 
   // ---------- Estado ----------
 
@@ -87,6 +98,8 @@
       lastMsgAt = Date.now();
       setConn(true);
       if (room) send({ t: 'join', room, name: myName(), pid });
+      else if (pendingCreate) send({ t: 'join', create: true, mode: pendingCreate, name: myName(), pid });
+      pendingCreate = 0;
     };
     sock.onmessage = (e) => {
       lastMsgAt = Date.now();
@@ -237,6 +250,16 @@
     return order(k) < order(rivalOf(k));
   }
 
+  // Los mano a mano de la pico van de a uno; las dos primeras parejas tiran tapado.
+  function activePair() {
+    return isPico() && S.duel && S.duel.active < S.duel.order.length ? S.duel.order[S.duel.active] : null;
+  }
+  const waitingTurn = () => seated() && activePair() !== null && S.you.seat % 3 !== activePair();
+  // En los dos primeros mano a mano de la pico, las muestras se tiran tapadas.
+  const myDuelIndex = () => (isPico() && S.duel && seated() ? S.duel.order.indexOf(S.you.seat % 3) : -1);
+  const mustHide = (c) => myDuelIndex() >= 0 && myDuelIndex() < 2 && !!muestraCard() && TrucoRules.isPieza(c, muestraCard());
+  const pairNames = (pair) => `${seatName(pair)} y ${seatName(pair + 3)}`;
+
   // Cantos sin responder en mi ámbito: toda la mesa en una redonda, mi duelo en una pico.
   function myPending() {
     const scope = isPico() && seated() ? String(S.you.seat % 3) : 'all';
@@ -282,7 +305,11 @@
       const badges = [];
       if (k === S.dealer) badges.push('<span class="badge dealer">Reparte</span>');
       if (isManoSeat(k)) badges.push('<span class="badge mano">Mano</span>');
-      if (isPico()) badges.push(`<span class="badge duel" style="--duel:${DUEL_COLORS[k % 3]}" title="Mano a mano ${(k % 3) + 1}">⚔ ${(k % 3) + 1}</span>`);
+      const turn = isPico() && S.duel ? S.duel.order.indexOf(k % 3) : -1;
+      if (turn >= 0) {
+        const state = turn < S.duel.active ? 'done' : turn === S.duel.active ? 'now' : '';
+        badges.push(`<span class="badge duel ${state}" style="--duel:${DUEL_COLORS[turn]}" title="Mano a mano ${turn + 1} de ${S.duel.order.length}">⚔ ${turn + 1}</span>`);
+      }
       if (badges.length) inner += `<div class="badges">${badges.join('')}</div>`;
       if (s && s.connected) {
         inner += `<div class="plate" style="--team:${team}"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span></div>`;
@@ -387,27 +414,30 @@
         n = document.createElement('div');
         n.className = 'hcard';
         n.dataset.id = c.id;
-        n.innerHTML = CardArt.face(c.s, c.r);
         n.style.animationDelay = `${i * 90}ms`;
-        n.setAttribute('aria-label', `${c.r} de ${SUIT_NAMES[c.s]}`);
+      }
+      // En la pico, mientras tu pareja espera, tus cartas llegan boca abajo y se dan vuelta cuando te toca.
+      const key = c.s ? c.s + c.r : 'oculta';
+      if (n.dataset.key !== key) {
+        n.dataset.key = key;
+        n.innerHTML = c.s ? CardArt.face(c.s, c.r) : '';
+        n.classList.toggle('back', !c.s);
+        n.setAttribute('aria-label', c.s ? `${c.r} de ${SUIT_NAMES[c.s]}` : 'Carta oculta hasta tu turno');
       }
       existing.delete(c.id);
       n.classList.toggle('selected', c.id === selected);
       $$('.hand-actions', n).forEach((a) => a.remove());
-      if (c.id === selected) {
-        n.insertAdjacentHTML('beforeend', '<div class="hand-actions"><button class="btn" data-act="up">Jugar</button><button class="btn" data-act="down">Tapada</button></div>');
+      if (c.id === selected && c.s && !waitingTurn()) {
+        const up = mustHide(c) ? '' : '<button class="btn" data-act="up">Jugar</button>';
+        n.insertAdjacentHTML('beforeend', `<div class="hand-actions">${up}<button class="btn" data-act="down">Tapada</button></div>`);
       }
       if (el.children[i] !== n) el.insertBefore(n, el.children[i] || null);
     });
     for (const n of existing.values()) n.remove();
     if (!hand.length) {
       const { canDeal, dealerSeat } = dealTurn();
-      let msg = !seated()
-        ? 'Estás mirando. Tocá un lugar libre de la mesa para sentarte.'
-        : canDeal
-          ? 'Sin cartas en la mano. Tocá «Repartir» para dar.'
-          : `Sin cartas en la mano. Esperá a que reparta ${esc(dealerSeat.name)}.`;
-      if (S.mode === 6) msg += ` Próxima: ronda ${S.nextRound === 'pico' ? 'pico (mano a mano)' : 'redonda'}.`;
+      let msg = !seated() ? 'Tocá un lugar libre para sentarte' : canDeal ? 'Tocá «Repartir»' : `Reparte ${esc(dealerSeat.name)}`;
+      if (S.mode === 6) msg += ` · próxima: ${S.nextRound === 'pico' ? 'pico' : 'redonda'}`;
       el.insertAdjacentHTML('beforeend', `<p class="empty-hand">${msg}</p>`);
     }
 
@@ -492,11 +522,16 @@
     $('#turnInfo').innerHTML = parts.join(' · ');
     const tag = $('#roundTag');
     tag.hidden = !(S.mode === 6 && S.round && S.dealer >= 0);
-    tag.textContent = isPico() ? 'Pico · mano a mano' : 'Redonda';
+    tag.textContent = !isPico() ? 'Redonda' : activePair() !== null ? `Pico · mano a mano ${S.duel.active + 1} de ${S.duel.order.length}` : 'Pico';
     tag.classList.toggle('pico', isPico());
 
     const on = seated();
+    const waiting = waitingTurn();
     $$('#calls .btn, .tools .btn').forEach((b) => (b.disabled = !on));
+    // En la pico, los que esperan su mano a mano no cantan (las señas sí).
+    $$('#calls .btn').forEach((b) => !['senas', 'frases'].includes(b.dataset.menu) && waiting && (b.disabled = true));
+    $('#showBtn').disabled = !on || waiting;
+    $('#duelDoneBtn').hidden = !on || activePair() === null || waiting;
     $('#senasBtn').hidden = S.mode === 2;
 
     const { canDeal, dealerSeat } = dealTurn();
@@ -516,10 +551,10 @@
       info.textContent = toAnswer
         ? `${seatName(shown.seat)} cantó ${shown.text} — ¿querés?`
         : `Esperando respuesta: ${shown.text}`;
-    } else if (isPico() && on && S.cards.some((c) => c.zone === 'hand')) {
-      info.textContent = `⚔ Ronda pico: jugás contra ${seatName(rivalOf(S.you.seat))}`;
+    } else if (activePair() !== null) {
+      info.textContent = on && !waiting ? `⚔ Contra ${seatName(rivalOf(S.you.seat))}` : `⚔ Juegan ${pairNames(activePair())}`;
     }
-    info.hidden = !shown && !(isPico() && on && S.cards.some((c) => c.zone === 'hand'));
+    info.hidden = !shown && activePair() === null;
     $('#standBtn').textContent = on ? 'Levantarme (mirar)' : 'Estás mirando';
     $('#standBtn').disabled = !on;
   }
@@ -531,47 +566,10 @@
     return m && m.s ? m : null;
   }
 
-  function piezaValue(c, m) {
-    if (!m || c.s !== m.s) return 0;
-    if (PIEZA_VAL[c.r]) return PIEZA_VAL[c.r];
-    // Si la muestra es pieza, el rey de ese palo toma su valor.
-    if (c.r === 12 && PIEZA_VAL[m.r]) return PIEZA_VAL[m.r];
-    return 0;
-  }
-
-  const envVal = (c) => (c.r >= 10 ? 0 : c.r);
-  const sum = (a) => a.reduce((x, y) => x + y, 0);
-
-  function tantos(cards, m) {
-    if (!cards.length || !m) return null;
-    const pv = cards.map((c) => piezaValue(c, m));
-    const piezas = pv.filter((v) => v > 0).sort((a, b) => b - a);
-    const others = cards.filter((c, i) => !pv[i]);
-    if (cards.length === 3) {
-      const flor = piezas.length >= 2 ||
-        (piezas.length === 1 && others[0].s === others[1].s) ||
-        (piezas.length === 0 && others.every((c) => c.s === others[0].s));
-      if (flor) {
-        const value = piezas.length
-          ? piezas[0] + sum(piezas.slice(1).map((v) => v % 10)) + sum(others.map(envVal))
-          : 20 + sum(others.map(envVal));
-        return { flor: true, value };
-      }
-    }
-    if (piezas.length) return { flor: false, value: piezas[0] + Math.max(0, ...others.map(envVal)) };
-    let best = Math.max(0, ...cards.map(envVal));
-    for (let i = 0; i < cards.length; i++) {
-      for (let j = i + 1; j < cards.length; j++) {
-        if (cards[i].s === cards[j].s) best = Math.max(best, 20 + envVal(cards[i]) + envVal(cards[j]));
-      }
-    }
-    return { flor: false, value: best };
-  }
-
   // Cuenta las 3 cartas que me dieron, aunque ya haya jugado alguna.
   function myTantos() {
     const mine = S.cards.filter((c) => c.seat === S.you.seat && c.s && c.id !== S.muestra).slice(0, 3);
-    return tantos(mine, muestraCard());
+    return TrucoRules.tantos(mine, muestraCard());
   }
 
   function renderHierarchy() {
@@ -579,17 +577,17 @@
     const mini = (s, r, cap = '') => `<div class="rank-card"><div class="face">${CardArt.face(s, r)}</div>${cap}</div>`;
     let html = '<h3>Jerarquía de las cartas</h3>';
     if (m) {
-      html += `<div class="rank-row"><span class="lbl">Muestra</span><div class="rank-cards">${mini(m.s, m.r)}</div></div>`;
+      html += `<div class="rank-row"><span class="lbl">Carta de muestra</span><div class="rank-cards">${mini(m.s, m.r)}</div></div>`;
       const piezas = [2, 4, 5, 11, 10].map((r) => (r === m.r ? [12, r] : [r, r]));
-      html += `<div class="rank-row"><span class="lbl">Piezas</span><div class="rank-cards">${piezas.map(([r, orig]) => mini(m.s, r, `vale ${PIEZA_VAL[orig]}`)).join('')}</div></div>`;
-      if (PIEZA_VAL[m.r]) html += `<p class="muted small">La muestra es pieza, así que el 12 de ${SUIT_NAMES[m.s]} toma su lugar.</p>`;
+      html += `<div class="rank-row"><span class="lbl">Muestras</span><div class="rank-cards">${piezas.map(([r, orig]) => mini(m.s, r, `vale ${PIEZA_VAL[orig]}`)).join('')}</div></div>`;
+      if (PIEZA_VAL[m.r]) html += `<p class="muted small">La carta de muestra es una muestra, así que el 12 de ${SUIT_NAMES[m.s]} toma su lugar.</p>`;
     } else {
-      html += '<p class="muted small">Cuando se reparta, acá vas a ver las piezas según la muestra.</p>';
+      html += '<p class="muted small">Cuando se reparta, acá vas a ver las muestras según la carta de muestra.</p>';
     }
     html += `<div class="rank-row"><span class="lbl">Matas</span><div class="rank-cards">${mini('e', 1)}${mini('b', 1)}${mini('e', 7)}${mini('o', 7)}</div></div>`;
     html += '<div class="rank-row"><span class="lbl">Después</span><span class="rank-text">3 · 2 · 1 de copa y de oro · 12 · 11 · 10 · 7 de copa y de basto · 6 · 5 · 4</span></div>';
-    html += '<p class="muted small">Envido con pieza: el valor de la pieza más la carta más alta de las otras dos (10, 11 y 12 valen 0). ' +
-      'Flor: tres del mismo palo, una pieza y dos del mismo palo, o dos piezas.</p>';
+    html += '<p class="muted small">Envido con muestra: su valor más la carta más alta de las otras dos (10, 11 y 12 valen 0). ' +
+      'Flor: tres del mismo palo, una muestra y dos del mismo palo, o dos muestras.</p>';
     $('#hierarchy').innerHTML = html;
   }
 
@@ -603,6 +601,8 @@
     if (e.kind === 'say') el.innerHTML = `${who}: <span class="txt">${esc(e.text)}</span>`;
     else if (e.kind === 'chat') el.innerHTML = `${who}: ${esc(e.text)}`;
     else if (e.kind === 'score') el.innerHTML = `${who} anotó ${esc(e.text)}`;
+    else if (e.kind === 'sena') el.innerHTML = `${who} ${e.html}`;
+    else if (e.kind === 'result' && e.items) el.textContent = resultLine(e.items);
     else el.textContent = e.text;
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     log.appendChild(el);
@@ -610,7 +610,16 @@
     if (atBottom) log.scrollTop = log.scrollHeight;
   }
 
-  function showBubble(seat, text, kind) {
+  // Resultado de la mano en una línea: "Envido +2 Nos (35) · Truco +2 Ellos".
+  function resultLine(items) {
+    const mine = seated() ? teamOf(S.you.seat) : -1;
+    const side = (t) => (mine < 0 ? `Eq. ${t + 1}` : t === mine ? 'Nos' : 'Ellos');
+    return items.map((i) => (i.team === null
+      ? `${i.label}${i.who ? ` (${i.who})` : ''}`
+      : `${i.label} +${i.pts} ${i.who || side(i.team)}${i.detail != null ? ` (${i.detail})` : ''}`)).join(' · ');
+  }
+
+  function showBubble(seat, text, kind, html = false) {
     if (!S || !(seat >= 0) || seat >= S.mode) return;
     const layer = $('#bubbles');
     const old = layer.querySelector(`[data-seat="${seat}"]`);
@@ -618,7 +627,8 @@
     const el = document.createElement('div');
     el.className = `bubble ${kind}`;
     el.dataset.seat = seat;
-    el.textContent = text;
+    if (html) el.innerHTML = text;
+    else el.textContent = text;
     const p = seatScreen(seat, 0.76);
     el.style.left = pct(p.x);
     el.style.top = pct(p.y);
@@ -631,11 +641,10 @@
   }
 
   function onSena(m) {
-    const [emoji, gesture, meaning] = SENAS[m.key] || [];
-    if (!emoji) return;
-    const mine = m.seat === S.you.seat;
-    showBubble(m.seat, `${emoji} ${meaning}`, 'sena');
-    addLogEntry({ kind: 'sys', text: `${mine ? 'Hiciste' : `${seatName(m.seat)} hizo`} una seña: ${emoji} ${gesture.toLowerCase()} → ${meaning.toLowerCase()} (solo la ve tu equipo)` });
+    const sena = SENAS[m.key];
+    if (!sena) return;
+    showBubble(m.seat, `${senaFace(sena)} ${esc(sena[2])}`, 'sena', true);
+    addLogEntry({ kind: 'sena', seat: m.seat, name: seatName(m.seat), html: `${senaFace(sena)} ${esc(sena[2])}` });
   }
 
   function onRemoteMove(m) {
@@ -756,9 +765,12 @@
     send({ t: 'say', key, n });
   }
 
-  function playCard(id, up) {
+  function playCard(id, up, pos) {
+    if (waitingTurn()) return toast(`Esperá tu turno: ahora juegan ${pairNames(activePair())}.`);
     selected = null;
-    send({ t: 'play', id, up });
+    const c = cardById(id);
+    if (up && c && mustHide(c)) toast('En la pico, las muestras van tapadas.');
+    send({ t: 'play', id, up: up && !(c && mustHide(c)), ...pos });
   }
 
   function tryFlip(c) {
@@ -767,7 +779,8 @@
     send({ t: 'flip', id: c.id });
   }
 
-  const cardsInHands = () => S.handCounts.some((n) => n > 0);
+  // La mano sigue en juego si alguien tiene 2 cartas o más; casi todas se definen en dos bazas y queda una en la mano.
+  const handInProgress = () => S.handCounts.some((n) => n >= 2);
 
   // ---------- Arrastre (mesa y mano) ----------
 
@@ -869,8 +882,7 @@
     if (d.moved) {
       if (overTable(e)) {
         const w = clientToWorld(e.clientX, e.clientY);
-        selected = null;
-        send({ t: 'play', id: d.id, x: w.x, y: w.y, up: !e.shiftKey });
+        playCard(d.id, !e.shiftKey, { x: w.x, y: w.y });
       }
     } else if (now - (lastTap.get(d.id) || 0) < 350) {
       lastTap.delete(d.id);
@@ -944,8 +956,11 @@
         '<button class="btn" data-say="buenas">Son buenas</button>';
     } else if (key === 'senas') {
       html = '<div class="menu-note">Solo las ve tu equipo</div>' +
-        Object.entries(SENAS).map(([k, [emoji, gesture, meaning]]) => `<button class="btn sena" data-sena="${k}" title="${gesture}"><span>${emoji}</span>${meaning}</button>`).join('');
+        Object.entries(SENAS).map(([k, sena]) => `<button class="btn sena" data-sena="${k}">${senaFace(sena)}${sena[2]}</button>`).join('');
+    } else if (key === 'frases') {
+      html = FRASES.map((f, i) => `<button class="btn" data-frase="${i}">${f}</button>`).join('');
     }
+    menu.classList.toggle('two-cols', key === 'frases');
     menu.innerHTML = html;
     menu.hidden = false;
     const r = btn.getBoundingClientRect();
@@ -982,6 +997,9 @@
     } else if (b.dataset.sena) {
       send({ t: 'sena', key: b.dataset.sena });
       closeMenu();
+    } else if (b.dataset.frase) {
+      send({ t: 'chat', text: FRASES[Number(b.dataset.frase)] });
+      closeMenu();
     } else if ('tantos' in b.dataset) {
       cantarTantos();
     }
@@ -1003,9 +1021,13 @@
 
   $('#dealBtn').addEventListener('click', async () => {
     if (needSeat()) return;
-    if (cardsInHands() &&
-      !(await ask({ title: '¿Repartir de nuevo?', text: 'Todavía hay cartas en las manos. Se juntan todas y se reparte otra mano.', ok: 'Repartir' }))) return;
+    if (handInProgress() &&
+      !(await ask({ title: '¿Repartir de nuevo?', text: 'La mano todavía se está jugando. Se juntan todas las cartas y se reparte otra.', ok: 'Repartir' }))) return;
     send({ t: 'deal' });
+  });
+  $('#duelDoneBtn').addEventListener('click', async () => {
+    const ok = await ask({ title: '¿Terminó el mano a mano?', text: 'Pasa a jugar la siguiente pareja.', ok: 'Sí, terminamos' });
+    if (ok) send({ t: 'duelDone' });
   });
   $('#showBtn').addEventListener('click', () => {
     if (!myHand().length) return toast('No tenés cartas en la mano.');
@@ -1178,7 +1200,13 @@
   // Con ?sala=XXXX en el enlace se completa el código; si recargaste la página estando en esa sala, se vuelve a entrar sola.
   const urlRoom = (new URLSearchParams(location.search).get('sala') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   setInvite(!!urlRoom);
-  if (urlRoom) {
+  if (demoPid && params.get('nombre')) {
+    nameInput.value = params.get('nombre').slice(0, 18);
+    if (urlRoom) room = urlRoom;
+    else if ([2, 4, 6].includes(Number(params.get('crear')))) pendingCreate = Number(params.get('crear'));
+    // El director de la demo lee el estado y los tantos de cada jugador.
+    window.trucoDemo = { state: () => S, tantos: () => (S && seated() ? myTantos() : null) };
+  } else if (urlRoom) {
     codeInput.value = urlRoom;
     if (myName() && sget('sessionStorage', 'truco.room') === urlRoom) room = urlRoom;
     else (myName() ? $('#joinBtn') : nameInput).focus();

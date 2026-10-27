@@ -1,7 +1,7 @@
 # Truco Uruguayo
 
 Mesa virtual para jugar al truco uruguayo online con amigos, de 2, 4 o 6 jugadores (mano a mano, 2 contra 2, 3 contra 3).
-Como una mesa de verdad: la página no impone reglas, los jugadores cantan y anotan.
+Los jugadores cantan y responden como en una mesa de verdad; la mesa lleva las bazas, define cada mano y anota los puntos.
 
 ## Cómo levantarlo
 
@@ -14,6 +14,13 @@ npm start
 
 Abrí `http://localhost:3000`, creá una sala y tocá **Invitar** para copiar el enlace.
 En la misma red wifi, el enlace usa la IP de tu compu (la consola también la muestra al arrancar).
+
+## Demo local de 6 jugadores
+
+Con el servidor andando (`npm start`), abrí `http://localhost:3000/demo.html`: se abren 6 jugadores
+reales, cada uno en su pantalla, y juegan solos tocando la interfaz (reparten, cantan, responden,
+se hacen señas y anotan). Se puede pausar, cambiar la velocidad, ampliar la pantalla de un jugador
+tocando su nombre o tomar el control de cualquiera. La demo no se incluye en la imagen de producción.
 
 ## Producción
 
@@ -68,9 +75,11 @@ así cada deploy usa URLs nuevas y nadie se queda con la versión vieja.
 - Cada uno ve la mesa desde su lugar; los compañeros quedan enfrentados / alternados.
 - **Repartir**: mezcla, da 3 cartas empezando por la mano y da vuelta la muestra. El mazo pasa a la derecha solo.
 - Arrastrar cartas a la mesa, jugar tapada, dar vuelta, mostrar la mano, irse al mazo.
-- Botones de cantos (envido, flor, truco y respuestas) que aparecen como globos sobre tu lugar.
+- Botones de cantos (envido, flor, truco) que aparecen como globos sobre tu lugar; «Quiero / No quiero» solo aparecen cuando hay algo para responder.
 - Señas que solo ve tu equipo.
-- Tanteador con fósforos (malas y buenas), a 30 o a 40.
+- Tanteador con fósforos (malas y buenas), a 30 o a 40. Al terminar cada mano se anotan solos el envido, la flor y el truco, con el detalle en el chat; los botones + y − sirven para corregir.
+- En 3 contra 3, rondas pico (mano a mano) intercaladas con las redondas mientras nadie está en las buenas: las parejas enfrentadas juegan de a una, los que esperan no ven sus cartas y en los dos primeros mano a mano las muestras van tapadas.
+- Las reglas de las cartas (muestras, jerarquía, envido, flor y pardas) están en `public/rules.js`, compartido por el servidor y el navegador.
 - Chat, registro de la partida y los cursores de los demás sobre la mesa.
 - Ayuda con la jerarquía según la muestra y el cálculo de tu envido o flor.
 - Si se te corta la conexión o recargás la página, volvés a tu lugar con tus cartas.

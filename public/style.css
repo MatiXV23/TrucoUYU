@@ -369,6 +369,8 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 .badge.dealer { background: var(--gold); color: #2a1a06; border-color: transparent; }
 .badge.mano { background: #e8f1ff; color: #12325a; border-color: transparent; }
 .badge.duel { background: #1b130d; color: var(--duel); border-color: var(--duel); }
+.badge.duel.now { background: var(--duel); color: #1b130d; }
+.badge.duel.done { opacity: 0.4; }
 .seat.rival .plate { box-shadow: 0 0 0 3px var(--gold), 0 4px 12px rgba(0, 0, 0, 0.4); }
 #roundTag {
   position: absolute;
@@ -579,6 +581,8 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 .entry.sys, .entry.score { color: var(--muted); font-size: 12px; }
 .entry.deal { color: var(--gold); font-size: 12px; border-top: 1px solid var(--line); padding-top: 4px; margin-top: 2px; }
 .entry.say .txt { font-weight: 800; }
+.entry.result { color: var(--gold); font-size: 12px; font-weight: 600; }
+.entry.sena { font-size: 12px; color: #b9cdf0; }
 .entry b { font-weight: 700; }
 #chatForm { display: flex; gap: 6px; }
 #chatForm input { flex: 1; }
@@ -601,7 +605,10 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 #menu .menu-row { display: flex; gap: 6px; }
 #menu .menu-row input { width: 70px; text-align: center; }
 #menu .sena { display: flex; gap: 8px; align-items: center; font-weight: 500; }
-#menu .sena span { font-size: 18px; }
+#menu .sena .emo { font-size: 18px; }
+.emo { display: inline-block; }
+.emo.mirror { transform: scaleX(-1); }
+#menu.two-cols { grid-template-columns: 1fr 1fr; min-width: 260px; }
 #menu .menu-note { font-size: 11px; color: var(--muted); padding: 2px 4px; }
 
 #toast {

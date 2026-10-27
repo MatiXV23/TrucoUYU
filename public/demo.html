@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo · Truco Uruguayo</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    :root { --ink: #f4ead8; --muted: #b9a88d; --line: rgba(255, 240, 210, 0.14); --gold: #f2c14e; --teamA: #4aa8ff; --teamB: #ff6b5b; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: #0d0907;
+      color: var(--ink);
+      font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      overflow: hidden;
+    }
+    header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    h1 { margin: 0; font: 700 18px Georgia, serif; }
+    h1 small { font: 500 13px system-ui, sans-serif; color: var(--muted); margin-left: 6px; }
+    #narration { flex: 1; min-width: 200px; color: var(--gold); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    button, select {
+      font: inherit; font-weight: 600; color: var(--ink); background: rgba(255, 240, 210, 0.08);
+      border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; cursor: pointer;
+    }
+    button:hover { background: rgba(255, 240, 210, 0.16); }
+    main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px; min-height: 0; }
+    .player { display: grid; grid-template-rows: auto minmax(0, 1fr); border: 1px solid var(--line); border-top: 3px solid var(--team); border-radius: 10px; overflow: hidden; min-height: 0; background: #120d09; }
+    .player.turn { box-shadow: 0 0 0 2px var(--gold); }
+    .player .who { display: flex; justify-content: space-between; padding: 3px 10px; font-weight: 700; font-size: 13px; }
+    .player .who span { color: var(--muted); font-weight: 500; }
+    /* Cada pantalla se dibuja a tamaño tablet y se achica para entrar en su recuadro. */
+    .frame { position: relative; overflow: hidden; min-height: 0; }
+    .player iframe { position: absolute; top: 0; left: 0; width: 760px; height: 640px; border: 0; transform-origin: 0 0; }
+    .player.big { position: fixed; inset: 52px 12px 12px; z-index: 10; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7); }
+    .player.big iframe { width: 100%; height: 100%; transform: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Truco Uruguayo <small>demo local · 6 jugadores</small></h1>
+    <div id="narration">Armando la mesa…</div>
+    <button id="pause">Pausar</button>
+    <select id="speed" aria-label="Velocidad">
+      <option value="0.6">Lenta</option>
+      <option value="1" selected>Normal</option>
+      <option value="2">Rápida</option>
+    </select>
+    <button id="restart">Nueva partida</button>
+  </header>
+  <main id="grid"></main>
+  <script src="rules.js"></script>
+  <script src="demo.js"></script>
+</body>
+</html>
