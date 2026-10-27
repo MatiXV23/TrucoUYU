@@ -5,17 +5,18 @@
 #   scripts/deploy.sh
 #
 # Se puede cambiar el destino con variables de entorno:
-#   DEPLOY_HOST=mati@192.168.1.235  DEPLOY_KEY=~/.ssh/ubuntu-server.pem  DEPLOY_DIR=truco
+#   DEPLOY_HOST=mati@186.52.253.133  DEPLOY_PORT=6000  DEPLOY_KEY=~/.ssh/ubuntu-server.pem  DEPLOY_DIR=truco
 set -euo pipefail
 
-HOST="${DEPLOY_HOST:-mati@192.168.1.235}"
+HOST="${DEPLOY_HOST:-mati@186.52.253.133}"
+PORT="${DEPLOY_PORT:-6000}"
 KEY="${DEPLOY_KEY:-$HOME/.ssh/ubuntu-server.pem}"
 DIR="${DEPLOY_DIR:-truco}"
 IMAGE="truco-uyu:latest"
 PLATFORM="${DEPLOY_PLATFORM:-linux/amd64}"
 
 cd "$(dirname "$0")/.."
-ssh_() { ssh -i "$KEY" -o BatchMode=yes "$HOST" "$@"; }
+ssh_() { ssh -i "$KEY" -p "$PORT" -o BatchMode=yes "$HOST" "$@"; }
 
 if ! docker info >/dev/null 2>&1; then
   echo "✗ Docker no está corriendo en esta compu: abrí Docker Desktop y probá de nuevo." >&2
@@ -30,9 +31,9 @@ docker save "$IMAGE" | gzip | ssh_ 'gunzip | docker load'
 
 echo "→ Subiendo docker-compose.yml"
 ssh_ "mkdir -p ~/$DIR"
-scp -i "$KEY" -o BatchMode=yes -q docker-compose.yml "$HOST:$DIR/docker-compose.yml"
+scp -i "$KEY" -P "$PORT" -o BatchMode=yes -q docker-compose.yml "$HOST:$DIR/docker-compose.yml"
 # El .env del servidor no se pisa: solo se crea la primera vez a partir del ejemplo.
-ssh_ "test -f ~/$DIR/.env" || scp -i "$KEY" -o BatchMode=yes -q .env.example "$HOST:$DIR/.env"
+ssh_ "test -f ~/$DIR/.env" || scp -i "$KEY" -P "$PORT" -o BatchMode=yes -q .env.example "$HOST:$DIR/.env"
 
 echo "→ Levantando el stack"
 ssh_ "cd ~/$DIR && docker compose up -d --remove-orphans"

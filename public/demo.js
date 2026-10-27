@@ -51,10 +51,10 @@
     }
   }
 
-  function singTantos(p, n) {
+  // "Tengo N" lleva los tantos que calcula la mesa.
+  function singTantos(p) {
     click(p, '#calls [data-menu="tantos"]');
-    $in(p, '#tantosInput').value = n;
-    click(p, '#menu [data-tantos]');
+    click(p, '#menu [data-say="tantos"]');
   }
 
   function chat(p, text) {
@@ -93,7 +93,7 @@
         return { scope, seats, mano, trick: 0, current: [], envido: false, truco: false, done: false };
       });
     const m = s.cards.find((c) => c.id === s.muestra);
-    return { key: s.muestra, pico, muestra: m && m.s ? { s: m.s, r: m.r } : null, groups, sena: !pico, waitGather: false };
+    return { key: s.muestra, pico, muestra: m && m.s ? { s: m.s, r: m.r } : null, groups, sena: !pico };
   }
 
   function deal(s) {
@@ -118,12 +118,12 @@
     if (H) {
       if (!H.groups.every((g) => g.done)) return planNext(s);
       lastHand = H.key;
-      afterHand = H.waitGather;
+      afterHand = true;
       H = null;
       return;
     }
     if (afterHand) {
-      if (inHands) return; // esperando que la mesa levante las cartas después de un "no quiero"
+      if (inHands || s.cards.length) return; // esperando que la mesa junte las cartas sola
       afterHand = false;
     }
     if (inHands && s.muestra && s.muestra !== lastHand) {
@@ -201,12 +201,11 @@
       narrate(`${name(resp)}: ${quiere ? '¡quiero!' : 'no quiero.'}`);
     });
     if (!quiere) return;
-    // Cada uno canta sus tantos, empezando por la mano (la mesa igual los calcula al anotar).
+    // Cada uno canta sus tantos, empezando por la mano.
     for (const x of orderFrom(g, g.mano)) {
       queue.push(() => {
-        const t = api(players[x]).tantos();
-        const v = t ? t.value : 0;
-        singTantos(players[x], v);
+        const v = api(players[x]).state().myTantos;
+        singTantos(players[x]);
         highlight(x);
         narrate(`${name(x)}: tengo ${v}.`);
       });
@@ -225,7 +224,6 @@
         say(players[resp], 'noquiero');
         highlight(resp);
         narrate(`${name(resp)} no quiere: se termina ${H.pico ? 'ese mano a mano' : 'la mano'}.`);
-        if (!H.pico) H.waitGather = true;
       });
     } else if (r < 0.5) {
       queue.push(() => {

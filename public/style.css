@@ -263,11 +263,13 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   transform: translate(-50%, -50%);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 3px 8px rgba(0, 0, 0, 0.25);
   transition: left 0.28s ease, top 0.28s ease, transform 0.35s ease, box-shadow 0.2s;
-  cursor: grab;
   touch-action: none;
 }
+/* Cada carta jugada lleva un borde del color de su dueño; solo las propias se pueden acomodar. */
+.tcard.owned { box-shadow: 0 0 0 2px var(--owner), 0 1px 2px rgba(0, 0, 0, 0.45), 0 3px 8px rgba(0, 0, 0, 0.25); }
+.tcard.mine { cursor: grab; }
 .tcard svg, .hcard svg, #ghost svg { display: block; width: 100%; height: 100%; }
-.tcard.dragging { transition: none; cursor: grabbing; box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55); }
+.tcard.dragging { transition: none; cursor: grabbing; box-shadow: 0 0 0 2px var(--owner), 0 12px 26px rgba(0, 0, 0, 0.55); }
 .tcard.peek svg { filter: brightness(0.72) saturate(0.6); }
 .tcard.peek::after {
   content: "tapada";
@@ -284,7 +286,6 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   border-radius: 4px;
   pointer-events: none;
 }
-.tcard.muestra { box-shadow: 0 0 0 2px var(--gold), 0 3px 10px rgba(0, 0, 0, 0.5); }
 .tcard.fresh { animation: land 0.35s ease; }
 @keyframes land { from { opacity: 0; } to { opacity: 1; } }
 
@@ -306,6 +307,39 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   pointer-events: none;
   transition: left 0.3s, top 0.3s, transform 0.3s;
 }
+#deck .muestra-card {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  width: 135%;
+  aspect-ratio: 100 / 154;
+  border-radius: 8% / 5.2%;
+  overflow: hidden;
+  transform: translateY(-50%);
+  box-shadow: 0 0 0 3px var(--gold), 0 0 18px 4px rgba(242, 193, 78, 0.45), 0 6px 14px rgba(0, 0, 0, 0.5);
+}
+#deck .muestra-card svg { display: block; width: 100%; height: 100%; }
+/* Al pasar por encima (o tocarla) la muestra se agranda y un cartel dice qué carta es. */
+#deck .muestra-card { pointer-events: auto; cursor: zoom-in; transition: transform 0.18s ease; }
+#deck.zoom { z-index: 60; }
+#deck.zoom .muestra-card { transform: translateY(-50%) scale(1.9); }
+#cardTip {
+  position: fixed;
+  z-index: 100;
+  transform: translate(-50%, -100%);
+  padding: 5px 12px;
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  background: #1b130d;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+#cardTip.below { transform: translate(-50%, 0); }
+#cardTip b { color: var(--gold); }
 #deck span {
   position: absolute;
   right: -10px;
@@ -347,6 +381,7 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 }
 .plate .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plate .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.plate .first { flex: none; margin-left: 2px; font-size: 0.85em; font-weight: 700; color: var(--gold); white-space: nowrap; }
 .seat.me .plate { background: rgba(60, 44, 20, 0.95); }
 .seat.off .plate { opacity: 0.55; }
 .seat.off .name::after { content: " (desconectado)"; font-weight: 400; color: var(--muted); }
@@ -374,6 +409,15 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 .badge.duel.now { background: var(--duel); color: #1b130d; }
 .badge.duel.done { opacity: 0.4; }
 .seat.rival .plate { box-shadow: 0 0 0 3px var(--gold), 0 4px 12px rgba(0, 0, 0, 0.4); }
+/* Al que le toca tirar. */
+.seat.turn .plate { animation: turn 1.4s ease-in-out infinite; }
+@keyframes turn {
+  0%, 100% { box-shadow: 0 0 0 2px #fff4d6, 0 0 6px 2px rgba(255, 236, 190, 0.35); }
+  50% { box-shadow: 0 0 0 3px #fff4d6, 0 0 16px 6px rgba(255, 236, 190, 0.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat.turn .plate { animation: none; box-shadow: 0 0 0 3px #fff4d6; }
+}
 #roundTag {
   position: absolute;
   top: 24%;
@@ -470,13 +514,12 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   padding-top: 18px;
   touch-action: none;
 }
-#hand.drop-target { outline: 2px dashed var(--gold); outline-offset: 4px; border-radius: 12px; }
 #hand .empty-hand { align-self: center; color: var(--muted); font-size: 13px; text-align: center; max-width: 260px; }
 .hcard {
   position: relative;
   width: var(--hand-w);
   -webkit-touch-callout: none;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 2px var(--owner, transparent), 0 6px 16px rgba(0, 0, 0, 0.5);
   cursor: grab;
   transition: transform 0.18s ease, box-shadow 0.18s, opacity 0.18s;
   animation: deal 0.4s ease backwards;
@@ -604,8 +647,6 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
 }
 #menu .btn { text-align: left; }
-#menu .menu-row { display: flex; gap: 6px; }
-#menu .menu-row input { width: 70px; text-align: center; }
 #menu .sena { display: flex; gap: 8px; align-items: center; font-weight: 500; }
 #menu .sena .emo { font-size: 18px; }
 .emo { display: inline-block; }

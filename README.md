@@ -24,7 +24,7 @@ tocando su nombre o tomar el control de cualquiera. La demo no se incluye en la 
 
 ## Producción
 
-En línea en **https://truco.mperezfrontan.com** (matiserver, 192.168.1.235).
+En línea en **https://truco.mperezfrontan.com** (matiserver, `186.52.253.133`, SSH por el puerto 6000).
 En el servidor no va nada de código: solo `~/truco/docker-compose.yml` y `~/truco/.env`.
 
 ```
@@ -39,7 +39,7 @@ scripts/deploy.sh
 
 Construye la imagen para `linux/amd64`, la carga en el servidor por SSH, sube `docker-compose.yml`,
 reinicia el contenedor y espera el chequeo de salud. El `.env` del servidor no se pisa (se crea solo la primera vez).
-Destino por defecto: `mati@192.168.1.235` con `~/.ssh/ubuntu-server.pem`; se cambia con `DEPLOY_HOST`, `DEPLOY_KEY`, `DEPLOY_DIR`.
+Destino por defecto: `mati@186.52.253.133` (puerto SSH 6000) con `~/.ssh/ubuntu-server.pem`; se cambia con `DEPLOY_HOST`, `DEPLOY_PORT`, `DEPLOY_KEY`, `DEPLOY_DIR`.
 
 Ojo: reiniciar el contenedor borra las salas abiertas.
 
@@ -73,7 +73,7 @@ así cada deploy usa URLs nuevas y nadie se queda con la versión vieja.
 
 - Salas con código de 4 letras; el que crea la sala elige 2, 4 o 6 jugadores.
 - Cada uno ve la mesa desde su lugar; los compañeros quedan enfrentados / alternados.
-- **Repartir**: mezcla, da 3 cartas empezando por la mano y da vuelta la muestra. El mazo pasa a la derecha solo.
+- **Repartir** (con la mesa completa): mezcla, da 3 cartas empezando por la mano y da vuelta la muestra. El mazo pasa a la derecha solo.
 - Arrastrar cartas a la mesa, jugar tapada, dar vuelta, mostrar la mano, irse al mazo.
 - Botones de cantos (envido, flor, truco) que aparecen como globos sobre tu lugar; «Quiero / No quiero» solo aparecen cuando hay algo para responder.
 - Señas que solo ve tu equipo.

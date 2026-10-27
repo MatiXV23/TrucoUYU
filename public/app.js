@@ -17,6 +17,7 @@
     envido: [['envido', 'Envido'], ['real', 'Real envido'], ['falta', 'Falta envido']],
     flor: [['flor', 'Flor'], ['contraflor', 'Contraflor'], ['alresto', 'Contraflor al resto'], ['achico', 'Con flor me achico']],
     truco: [['truco', 'Truco'], ['retruco', 'Quiero retruco'], ['vale4', 'Quiero vale cuatro']],
+    tantos: [['tantos', 'Tengo'], ['buenas', 'Son buenas']], // "Tengo" lleva tus tantos, que calcula la mesa
   };
   // [gesto, descripción del gesto, qué significa]
   // Señas: [gesto, espejado (el mismo gesto para el otro lado), qué significa].
@@ -198,6 +199,7 @@
     $('#cursors').innerHTML = '';
     $('#bubbles').innerHTML = '';
     $('#hand').innerHTML = '';
+    hideTip();
     history.replaceState(null, '', location.pathname);
     $('#game').hidden = true;
     $('#lobby').hidden = false;
@@ -262,10 +264,30 @@
   const pairNames = (pair) => `${seatName(pair)} y ${seatName(pair + 3)}`;
 
   // Cantos sin responder en mi ámbito: toda la mesa en una redonda, mi duelo en una pico.
+  const myScope = () => (isPico() && seated() ? String(S.you.seat % 3) : 'all');
   function myPending() {
-    const scope = isPico() && seated() ? String(S.you.seat % 3) : 'all';
-    const pending = S.pending[scope] || {};
+    const pending = S.pending[myScope()] || {};
     return ['envido', 'truco'].map((cat) => pending[cat]).filter(Boolean);
+  }
+
+  // Asientos a los que les toca tirar (uno por ámbito: en la pico solo juega una pareja a la vez).
+  const turnSeats = () => Object.values(S.games || {}).map((g) => g.turn).filter((t) => t >= 0);
+  const myTurn = () => seated() && turnSeats().includes(S.you.seat) && !myPending().length;
+  const canSay = (key) => (S.can || []).includes(key);
+
+  // Los que ganaron la primera baza de su mano (en la pico, de su mano a mano).
+  function firstWinners() {
+    const seats = new Set();
+    for (const g of Object.values(S.games || {})) {
+      if (g.tricks[0] >= 0) g.seats.filter((x) => teamOf(x) === g.tricks[0]).forEach((x) => seats.add(x));
+    }
+    return seats;
+  }
+
+  // Si la última baza fue parda, la define la próxima.
+  function pardaNote() {
+    const g = S.games && S.games[activePair() !== null ? String(activePair()) : 'all'];
+    return g && !g.decided && g.tricks.length && g.tricks[g.tricks.length - 1] === -1 ? '🤝 Parda: gana quien gane la próxima' : '';
   }
 
   function seatName(seat) {
@@ -282,6 +304,7 @@
     renderHand();
     renderScore();
     renderTopbar();
+    if (tipFor && !tipFor.isConnected) hideTip();
   }
 
   function renderSeats() {
@@ -293,6 +316,7 @@
     const maxX = (wrap.offsetWidth / 2 - 60) / half;
     const maxY = (wrap.offsetHeight / 2 - 40) / half;
     let html = '';
+    const first = firstWinners();
     for (let k = 0; k < S.mode; k++) {
       const pos = seatScreen(k, 0.94);
       pos.x = clamp(pos.x, -maxX, maxX);
@@ -300,7 +324,7 @@
       const s = S.seats[k];
       const team = TEAM_COLORS[teamOf(k)];
       const rival = isPico() && mySeat >= 0 && k === rivalOf(mySeat);
-      const cls = ['seat', k === mySeat ? 'me' : '', rival ? 'rival' : '', s && !s.connected ? 'off' : ''].join(' ');
+      const cls = ['seat', k === mySeat ? 'me' : '', rival ? 'rival' : '', s && !s.connected ? 'off' : '', turnSeats().includes(k) ? 'turn' : ''].join(' ');
       let inner = '';
       if (k !== mySeat && S.handCounts[k]) inner += `<div class="fan">${'<i class="mini back"></i>'.repeat(S.handCounts[k])}</div>`;
       const badges = [];
@@ -312,10 +336,11 @@
         badges.push(`<span class="badge duel ${state}" style="--duel:${DUEL_COLORS[turn]}" title="Mano a mano ${turn + 1} de ${S.duel.order.length}">⚔ ${turn + 1}</span>`);
       }
       if (badges.length) inner += `<div class="badges">${badges.join('')}</div>`;
+      const crown = first.has(k) ? '<span class="first" title="Ganó la primera">👑 1era</span>' : '';
       if (s && s.connected) {
-        inner += `<div class="plate" style="--team:${team}"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span></div>`;
+        inner += `<div class="plate" style="--team:${team}"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span>${crown}</div>`;
       } else if (s) {
-        inner += `<button class="plate" style="--team:${team}" data-sit="${k}" title="Ocupar este lugar (se queda con sus cartas)"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span></button>`;
+        inner += `<button class="plate" style="--team:${team}" data-sit="${k}" title="Ocupar este lugar (se queda con sus cartas)"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span>${crown}</button>`;
       } else {
         inner += `<button class="plate empty" style="--team:${team}" data-sit="${k}">${mySeat >= 0 ? 'Cambiarme acá' : 'Sentarme acá'}</button>`;
       }
@@ -326,7 +351,8 @@
 
   function renderCards() {
     const layer = $('#cards');
-    const table = S.cards.filter((c) => c.zone === 'table');
+    // La carta de muestra no va suelta en la mesa: se dibuja al lado del mazo (ver renderDeck).
+    const table = S.cards.filter((c) => c.zone === 'table' && c.id !== S.muestra);
     const order = table.slice().sort((a, b) => a.z - b.z);
     const seen = new Set();
     for (const c of table) {
@@ -353,8 +379,11 @@
         el.classList.toggle('back', !c.s);
         el.classList.toggle('peek', !!c.s && !c.up);
       }
-      el.classList.toggle('muestra', c.id === S.muestra && c.up);
-      el.style.zIndex = c.id === S.muestra ? 2 : 10 + order.indexOf(c);
+      // Solo las cartas de la baza en juego llevan el color del dueño y se pueden acomodar.
+      el.classList.toggle('mine', seated() && c.seat === S.you.seat && !c.past);
+      if (c.seat >= 0) el.style.setProperty('--owner', SEAT_COLORS[c.seat]);
+      el.classList.toggle('owned', c.seat >= 0 && !c.past);
+      el.style.zIndex = 10 + order.indexOf(c);
       el.title = c.s && c.up ? `${c.r} de ${SUIT_NAMES[c.s]}` : '';
       if (!(drag && drag.id === c.id && drag.moved)) placeCard(el, c);
     }
@@ -387,17 +416,102 @@
     const span = $('span', el);
     span.textContent = S.deckCount;
     span.style.transform = `rotate(${-el._rot}deg)`;
+    // La muestra va boca arriba al costado del mazo, más grande para que se vea bien.
+    const m = muestraCard();
+    let mc = $('.muestra-card', el);
+    if (!m && mc) mc.remove();
+    if (m) {
+      if (!mc) {
+        mc = document.createElement('div');
+        mc.className = 'muestra-card';
+        el.appendChild(mc);
+      }
+      if (mc.dataset.key !== m.s + m.r) {
+        mc.dataset.key = m.s + m.r;
+        mc.innerHTML = CardArt.face(m.s, m.r);
+        mc.setAttribute('aria-label', `Muestra: ${m.r} de ${SUIT_NAMES[m.s]}`);
+      }
+    }
     const layers = Math.min(6, Math.ceil(S.deckCount / 6));
     el.style.boxShadow = Array.from({ length: layers }, (_, i) => `${i + 1}px ${i + 1}px 0 ${i % 2 ? '#fbf6ea' : '#6d1717'}`)
       .concat('0 6px 14px rgba(0,0,0,.5)').join(',');
   }
 
-  // Repartir solo para quien le toca (o cualquiera en la primera mano, o si el que reparte se desconectó).
+  // Cartel con el valor y el palo de una carta al pasar el mouse por encima (es local: solo lo ve quien lo pasa).
+  // La muestra además se agranda, y en el celular se muestra al tocarla.
+  let tipFor = null;
+  let tipScale = 1;
+  let tipTimer = null;
+  const cardLabel = (c) => `${c.r} de ${SUIT_NAMES[c.s]}`;
+
+  function showTip(el, html, scale = 1) {
+    const tip = $('#cardTip');
+    // Si la carta elegida tiene los botones Jugar / Tapada arriba, el cartel va por encima de ellos.
+    const actions = $('.hand-actions', el);
+    const r = el.getBoundingClientRect();
+    const top = actions ? Math.min(r.top, actions.getBoundingClientRect().top) : r.top + r.height / 2 - (r.height / 2) * scale;
+    const above = top - 10;
+    tip.classList.toggle('below', above < 40);
+    tip.style.left = `${clamp(r.left + r.width / 2, 90, innerWidth - 90)}px`;
+    tip.style.top = `${above < 40 ? r.top + r.height / 2 + (r.height / 2) * scale + 10 : above}px`;
+    tip.innerHTML = html;
+    tip.hidden = false;
+    tipFor = el;
+    tipScale = scale;
+  }
+
+  function hideTip() {
+    clearTimeout(tipTimer);
+    $('#cardTip').hidden = true;
+    $('#deck').classList.remove('zoom');
+    tipFor = null;
+  }
+
+  function zoomMuestra(touch) {
+    const deck = $('#deck');
+    const mc = $('.muestra-card', deck);
+    const m = muestraCard();
+    if (!mc || !m) return hideTip();
+    if (tipFor !== mc) {
+      hideTip();
+      showTip(mc, `Muestra: <b>${cardLabel(m)}</b>`, 1.9); // se agranda desde el centro
+      deck.classList.add('zoom');
+    }
+    clearTimeout(tipTimer);
+    if (touch) tipTimer = setTimeout(hideTip, 2500);
+  }
+
+  $('#deck').addEventListener('pointerover', (e) => {
+    if (e.target.closest('.muestra-card')) zoomMuestra(e.pointerType === 'touch');
+  });
+  for (const sel of ['#deck', '#cards', '#hand']) {
+    $(sel).addEventListener('pointerout', (e) => {
+      if (tipFor && e.pointerType !== 'touch' && !tipFor.contains(e.relatedTarget)) hideTip();
+    });
+  }
+  // En la mesa y en la mano, solo con mouse: en el celular tocar una carta es elegirla o jugarla.
+  $('#cards').addEventListener('pointerover', (e) => {
+    const el = e.target.closest('.tcard');
+    const c = el && cardById(el.dataset.id);
+    if (e.pointerType === 'touch' || drag || !c || !c.s || tipFor === el) return;
+    showTip(el, `<b>${cardLabel(c)}</b>${c.up ? '' : ' · tapada'}`);
+  });
+  $('#hand').addEventListener('pointerover', (e) => {
+    const el = e.target.closest('.hcard');
+    const c = el && cardById(el.dataset.id);
+    if (e.pointerType === 'touch' || drag || !c || !c.s || tipFor === el) return;
+    showTip(el, `<b>${cardLabel(c)}</b>`);
+  });
+
+  // Repartir solo para quien le toca (o cualquiera en la primera mano, o si el que reparte se desconectó),
+  // y recién cuando los equipos están completos.
   function dealTurn() {
     const nd = S.nextDealer;
     const dealerSeat = nd >= 0 ? S.seats[nd] : null;
-    const canDeal = seated() && (!dealerSeat || !dealerSeat.connected || nd === S.you.seat);
-    return { canDeal, dealerSeat };
+    const missing = S.seats.filter((s) => !s).length;
+    const canDeal = seated() && !missing && (!dealerSeat || !dealerSeat.connected || nd === S.you.seat);
+    const waitMsg = missing ? (missing === 1 ? 'Falta 1 jugador' : `Faltan ${missing} jugadores`) : dealerSeat ? `Reparte ${dealerSeat.name}` : '';
+    return { canDeal, dealerSeat, waitMsg };
   }
 
   function myHand() {
@@ -427,8 +541,9 @@
       }
       existing.delete(c.id);
       n.classList.toggle('selected', c.id === selected);
+      n.style.setProperty('--owner', SEAT_COLORS[S.you.seat]);
       $$('.hand-actions', n).forEach((a) => a.remove());
-      if (c.id === selected && c.s && !waitingTurn()) {
+      if (c.id === selected && c.s && myTurn()) {
         const up = mustHide(c) ? '' : '<button class="btn" data-act="up">Jugar</button>';
         n.insertAdjacentHTML('beforeend', `<div class="hand-actions">${up}<button class="btn" data-act="down">Tapada</button></div>`);
       }
@@ -436,10 +551,16 @@
     });
     for (const n of existing.values()) n.remove();
     if (!hand.length) {
-      const { canDeal, dealerSeat } = dealTurn();
-      let msg = !seated() ? 'Tocá un lugar libre para sentarte' : canDeal ? 'Tocá «Repartir»' : `Reparte ${esc(dealerSeat.name)}`;
+      const { canDeal, waitMsg } = dealTurn();
+      let msg = !seated() ? 'Tocá un lugar libre para sentarte' : canDeal ? 'Tocá «Repartir»' : esc(waitMsg);
       if (S.mode === 6) msg += ` · próxima: ${S.nextRound === 'pico' ? 'pico' : 'redonda'}`;
       el.insertAdjacentHTML('beforeend', `<p class="empty-hand">${msg}</p>`);
+    }
+
+    if (tipFor && tipFor.isConnected && tipFor.classList.contains('hcard')) {
+      // Se reacomoda cuando la carta elegida termina de subir.
+      const el = tipFor;
+      setTimeout(() => tipFor === el && el.isConnected && showTip(el, $('#cardTip').innerHTML, tipScale), 220);
     }
 
     const info = $('#handInfo');
@@ -518,7 +639,7 @@
       else if (S.mano >= 0) parts.push(`Mano: ${esc(seatName(S.mano))}`);
       if (m) parts.push(`Muestra: ${m.r} de ${SUIT_NAMES[m.s]}`);
     } else {
-      parts.push('Cuando estén todos, tocá «Repartir».');
+      parts.push('Cuando estén todos, se puede repartir.');
     }
     $('#turnInfo').innerHTML = parts.join(' · ');
     const tag = $('#roundTag');
@@ -531,14 +652,20 @@
     $$('#calls .btn, .tools .btn').forEach((b) => (b.disabled = !on));
     // En la pico, los que esperan su mano a mano no cantan (las señas sí).
     $$('#calls .btn').forEach((b) => !['senas', 'frases'].includes(b.dataset.menu) && waiting && (b.disabled = true));
-    $('#showBtn').disabled = !on || waiting;
-    $('#duelDoneBtn').hidden = !on || activePair() === null || waiting;
+    // Envido, flor, truco, tantos y mazo aparecen solo cuando hay algo que se pueda cantar.
+    for (const key of Object.keys(MENUS)) $(`[data-menu="${key}"]`).hidden = !MENUS[key].some(([k]) => canSay(k));
+    $('[data-say="mazo"]').hidden = !canSay('mazo');
+    const open = $('#menu').dataset.key;
+    if (open && MENUS[open]) {
+      if (!MENUS[open].some(([k]) => canSay(k))) closeMenu();
+      else openMenu($(`[data-menu="${open}"]`), open, true);
+    }
     $('#senasBtn').hidden = S.mode === 2;
 
-    const { canDeal, dealerSeat } = dealTurn();
+    const { canDeal, waitMsg } = dealTurn();
     $('#dealBtn').hidden = !canDeal;
-    $('#dealInfo').hidden = canDeal || !dealerSeat;
-    $('#dealInfo').textContent = dealerSeat ? `Reparte ${dealerSeat.name}` : '';
+    $('#dealInfo').hidden = canDeal || !waitMsg;
+    $('#dealInfo').textContent = waitMsg;
 
     // Quiero / No quiero solo aparecen si el rival cantó algo que todavía no se respondió
     // (en una pico, solo dentro de tu mano a mano).
@@ -552,10 +679,16 @@
       info.textContent = toAnswer
         ? `${seatName(shown.seat)} cantó ${shown.text} — ¿querés?`
         : `Esperando respuesta: ${shown.text}`;
-    } else if (activePair() !== null) {
-      info.textContent = on && !waiting ? `⚔ Contra ${seatName(rivalOf(S.you.seat))}` : `⚔ Juegan ${pairNames(activePair())}`;
+    } else {
+      const parda = pardaNote();
+      let main = '';
+      if (myTurn()) main = activePair() !== null ? `Te toca · ⚔ contra ${seatName(rivalOf(S.you.seat))}` : 'Te toca';
+      else if (activePair() !== null) main = on && !waiting ? `⚔ Contra ${seatName(rivalOf(S.you.seat))}` : `⚔ Juegan ${pairNames(activePair())}`;
+      info.textContent = [main, parda].filter(Boolean).join(' · ');
+      info.classList.toggle('mine', myTurn());
+      info.hidden = !main && !parda;
     }
-    info.hidden = !shown && activePair() === null;
+    if (shown) info.hidden = false;
     $('#standBtn').textContent = on ? 'Levantarme (mirar)' : 'Estás mirando';
     $('#standBtn').disabled = !on;
   }
@@ -761,23 +894,22 @@
     return true;
   }
 
-  function say(key, n) {
+  function say(key) {
     if (needSeat()) return;
-    send({ t: 'say', key, n });
+    send({ t: 'say', key });
   }
 
   function playCard(id, up, pos) {
     if (waitingTurn()) return toast(`Esperá tu turno: ahora juegan ${pairNames(activePair())}.`);
+    if (myPending().length) return toast('Primero hay que responder el canto.');
+    if (!myTurn()) {
+      const turn = (S.games && S.games[myScope()] || {}).turn;
+      return toast(turn >= 0 ? `Le toca a ${seatName(turn)}.` : 'Ahora no se puede tirar.');
+    }
     selected = null;
     const c = cardById(id);
     if (up && c && mustHide(c)) toast('En la pico, las muestras van tapadas.');
     send({ t: 'play', id, up: up && !(c && mustHide(c)), ...pos });
-  }
-
-  function tryFlip(c) {
-    if (!c) return;
-    if (c.seat !== S.you.seat && c.seat !== -1) return toast('Solo podés dar vuelta tus propias cartas.');
-    send({ t: 'flip', id: c.id });
   }
 
   // La mano sigue en juego si alguien tiene 2 cartas o más; casi todas se definen en dos bazas y queda una en la mano.
@@ -789,10 +921,6 @@
     const w = clientToWorld(e.clientX, e.clientY);
     return Math.hypot(w.x, w.y) < 0.9;
   }
-  function overHand(e) {
-    const r = $('#handBar').getBoundingClientRect();
-    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 10 && e.clientY <= r.bottom;
-  }
 
   document.addEventListener('pointerdown', (e) => {
     lastPointerType = e.pointerType;
@@ -802,7 +930,7 @@
     const el = e.target.closest('.tcard');
     if (!el || e.button !== 0 || !seated()) return;
     const c = cardById(el.dataset.id);
-    if (!c) return;
+    if (!c || c.seat !== S.you.seat || c.past) return;
     e.preventDefault();
     const w = clientToWorld(e.clientX, e.clientY);
     drag = { kind: 'table', id: c.id, el, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: w.x - c.x, oy: w.y - c.y, moved: false, last: 0 };
@@ -821,6 +949,7 @@
     if (!drag.moved) {
       if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
       drag.moved = true;
+      hideTip();
       closeMenu();
       if (drag.kind === 'table') {
         drag.el.classList.add('dragging');
@@ -847,7 +976,6 @@
         drag.last = now;
         send({ t: 'mv', id: c.id, x: c.x, y: c.y });
       }
-      $('#hand').classList.toggle('drop-target', c.seat === S.you.seat && c.id !== S.muestra && overHand(e));
     } else {
       ghost.style.left = `${e.clientX}px`;
       ghost.style.top = `${e.clientY}px`;
@@ -858,23 +986,12 @@
     if (!drag || e.pointerId !== drag.pointerId) return;
     const d = drag;
     drag = null;
-    $('#hand').classList.remove('drop-target');
     const now = performance.now();
     if (d.kind === 'table') {
       d.el.classList.remove('dragging');
       const c = cardById(d.id);
       if (!c) return;
-      if (d.moved) {
-        if (!cancelled && c.seat === S.you.seat && c.id !== S.muestra && overHand(e)) send({ t: 'take', id: d.id });
-        else send({ t: 'drop', id: d.id, x: c.x, y: c.y });
-      } else if (!cancelled) {
-        if (now - (lastTap.get(d.id) || 0) < 350) {
-          lastTap.delete(d.id);
-          tryFlip(c);
-        } else {
-          lastTap.set(d.id, now);
-        }
-      }
+      if (d.moved) send({ t: 'drop', id: d.id, x: c.x, y: c.y });
       return;
     }
     ghost.hidden = true;
@@ -907,13 +1024,8 @@
     send({ t: 'cur', x: +w.x.toFixed(3), y: +w.y.toFixed(3) });
   }
 
-  // Clic derecho: dar vuelta en la mesa, jugar tapada desde la mano (en táctil se ignora el toque largo).
-  $('#cards').addEventListener('contextmenu', (e) => {
-    const el = e.target.closest('.tcard');
-    if (!el) return;
-    e.preventDefault();
-    if (lastPointerType !== 'touch' && seated()) tryFlip(cardById(el.dataset.id));
-  });
+  // Clic derecho en la mano: jugar tapada (en táctil se ignora el toque largo).
+  $('#cards').addEventListener('contextmenu', (e) => e.target.closest('.tcard') && e.preventDefault());
   $('#hand').addEventListener('contextmenu', (e) => {
     const el = e.target.closest('.hcard');
     if (!el) return;
@@ -944,17 +1056,16 @@
     menu.dataset.key = '';
   }
 
-  function openMenu(btn, key) {
+  // Con refresh, vuelve a armar el menú abierto (por ejemplo si cambió lo que se puede cantar).
+  function openMenu(btn, key, refresh = false) {
     const menu = $('#menu');
-    if (!menu.hidden && menu.dataset.key === key) return closeMenu();
+    if (!refresh && !menu.hidden && menu.dataset.key === key) return closeMenu();
     menu.dataset.key = key;
     let html = '';
     if (MENUS[key]) {
-      html = MENUS[key].map(([k, label]) => `<button class="btn" data-say="${k}">${label}</button>`).join('');
-    } else if (key === 'tantos') {
-      const t = prefs.helper ? myTantos() : null;
-      html = `<div class="menu-row"><input type="number" id="tantosInput" min="0" max="47" inputmode="numeric" value="${t ? t.value : ''}" aria-label="Tus tantos"><button class="btn primary" data-tantos>Cantar</button></div>` +
-        '<button class="btn" data-say="buenas">Son buenas</button>';
+      // Solo las opciones que se pueden cantar ahora.
+      html = MENUS[key].filter(([k]) => canSay(k))
+        .map(([k, label]) => `<button class="btn" data-say="${k}">${k === 'tantos' ? `Tengo ${S.myTantos}` : label}</button>`).join('');
     } else if (key === 'senas') {
       html = '<div class="menu-note">Solo las ve tu equipo</div>' +
         Object.entries(SENAS).map(([k, sena]) => `<button class="btn sena" data-sena="${k}">${senaFace(sena)}${sena[2]}</button>`).join('');
@@ -968,15 +1079,6 @@
     const m = menu.getBoundingClientRect();
     menu.style.left = `${clamp(r.left + r.width / 2 - m.width / 2, 8, innerWidth - m.width - 8)}px`;
     menu.style.top = `${r.top - m.height - 8 < 8 ? r.bottom + 8 : r.top - m.height - 8}px`;
-    const input = $('#tantosInput');
-    if (input && lastPointerType !== 'touch') input.select();
-  }
-
-  function cantarTantos() {
-    const n = parseInt($('#tantosInput').value, 10);
-    if (!(n >= 0 && n <= 47)) return toast('Poné un número entre 0 y 47.');
-    say('tantos', n);
-    closeMenu();
   }
 
   $('#calls').addEventListener('click', async (e) => {
@@ -1001,12 +1103,7 @@
     } else if (b.dataset.frase) {
       send({ t: 'chat', text: FRASES[Number(b.dataset.frase)] });
       closeMenu();
-    } else if ('tantos' in b.dataset) {
-      cantarTantos();
     }
-  });
-  $('#menu').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.id === 'tantosInput') cantarTantos();
   });
 
   document.addEventListener('pointerdown', (e) => {
@@ -1025,19 +1122,6 @@
     if (handInProgress() &&
       !(await ask({ title: '¿Repartir de nuevo?', text: 'La mano todavía se está jugando. Se juntan todas las cartas y se reparte otra.', ok: 'Repartir' }))) return;
     send({ t: 'deal' });
-  });
-  $('#duelDoneBtn').addEventListener('click', async () => {
-    const ok = await ask({ title: '¿Terminó el mano a mano?', text: 'Pasa a jugar la siguiente pareja.', ok: 'Sí, terminamos' });
-    if (ok) send({ t: 'duelDone' });
-  });
-  $('#showBtn').addEventListener('click', () => {
-    if (!myHand().length) return toast('No tenés cartas en la mano.');
-    send({ t: 'show' });
-  });
-  $('#gatherBtn').addEventListener('click', async () => {
-    if (S.cards.length &&
-      !(await ask({ title: '¿Juntar las cartas?', text: 'Todas las cartas de la mesa y de las manos vuelven al mazo.', ok: 'Juntar', danger: true }))) return;
-    send({ t: 'gather' });
   });
 
   $('#chatForm').addEventListener('submit', (e) => {
