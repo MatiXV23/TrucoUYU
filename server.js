@@ -526,10 +526,18 @@ const server = http.createServer((req, res) => {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('No encontrado');
     }
+    if (pathname === '/index.html') data = Buffer.from(data.toString().replace(/(src|href)="(app\.js|cards\.js|style\.css)"/g, `$1="$2?v=${ASSET_VERSION}"`));
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
   });
 });
+
+// Cloudflare cachea JS y CSS por horas aunque pidamos no-cache: el HTML (que no se cachea) los pide
+// con ?v=<hash del contenido>, así cada versión nueva usa otra URL.
+const ASSET_VERSION = crypto.createHash('sha1')
+  .update(['app.js', 'cards.js', 'style.css'].map((f) => fs.readFileSync(path.join(PUBLIC_DIR, f))).join(''))
+  .digest('hex')
+  .slice(0, 10);
 
 // Dentro de Docker las IPs son internas del contenedor y no le sirven a nadie.
 const IN_DOCKER = fs.existsSync('/.dockerenv');

@@ -1,14 +1,17 @@
-# Producción: en el servidor solo hacen falta este archivo y un .env (copiá .env.example).
-#   docker compose pull && docker compose up -d
+# Truco uruguayo en producción. En el servidor solo viven este archivo y .env:
+# la imagen se construye en otra máquina y se carga con scripts/deploy.sh (o se baja de ghcr.io).
+# Caddy lo alcanza como truco:3000 por la red "web".
+name: truco
+
 services:
   truco:
-    image: ${TRUCO_IMAGE:?Definí TRUCO_IMAGE en el archivo .env}
+    image: ${TRUCO_IMAGE:-truco-uyu:latest}
+    container_name: truco
     restart: unless-stopped
     init: true
-    ports:
-      - "${TRUCO_BIND:-0.0.0.0}:${TRUCO_PORT:-3000}:3000"
     environment:
       MAX_ROOMS: ${MAX_ROOMS:-500}
+    networks: [web]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
       interval: 30s
@@ -23,3 +26,8 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  # Red compartida con el Caddy del servidor (docker network create web).
+  web:
+    external: true

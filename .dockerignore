@@ -4,5 +4,6 @@ node_modules
 .claude
 .env
 .env.example
+scripts
 docker-compose.yml
 README.md
