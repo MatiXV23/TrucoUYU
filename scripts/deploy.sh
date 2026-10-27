@@ -17,6 +17,11 @@ PLATFORM="${DEPLOY_PLATFORM:-linux/amd64}"
 cd "$(dirname "$0")/.."
 ssh_() { ssh -i "$KEY" -o BatchMode=yes "$HOST" "$@"; }
 
+if ! docker info >/dev/null 2>&1; then
+  echo "✗ Docker no está corriendo en esta compu: abrí Docker Desktop y probá de nuevo." >&2
+  exit 1
+fi
+
 echo "→ Construyendo $IMAGE para $PLATFORM"
 docker build --platform "$PLATFORM" -t "$IMAGE" .
 
