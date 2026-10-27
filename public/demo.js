@@ -11,7 +11,7 @@
   const CHAT_WIN = ['¡Vamos arriba!', '¡Esa es la que va!', 'Buena, compañero', 'Así se juega'];
   const { power, isPieza, piezaRank } = window.TrucoRules;
   // Mismo orden que el menú «Frases» de la mesa.
-  const FRASES = ['Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
+  const FRASES = ['Sí', 'No', 'Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
     'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?'];
 
   const players = []; // por asiento: { seat, el, iframe }
@@ -258,7 +258,7 @@
     const key = ranks.length ? PIEZA_SENAS[Math.min(...ranks)]
       : has('e', 1) || has('b', 1) ? 'unos' : has('e', 7) || has('o', 7) ? 'sietes'
         : hand.some((c) => c.r === 3 && !(m && isPieza(c, m))) ? 'tres' : hand.some((c) => c.r === 2) ? 'dos'
-          : hand.some((c) => c.r === 1) ? 'uno' : null;
+          : hand.some((c) => c.r === 1) ? 'uno' : rand() < 0.5 ? 'nada' : null;
     highlight(p.seat);
     if (!key) {
       const i = Math.floor(rand() * FRASES.length);

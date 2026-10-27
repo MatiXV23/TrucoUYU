@@ -53,7 +53,7 @@ const TRUCO_NAMES = { truco: 'truco', retruco: 'retruco', vale4: 'vale cuatro' }
 const TRUCO_LEVELS = { 2: 'Truco', 3: 'Retruco', 4: 'Vale cuatro' };
 const ENVIDO_POINTS = { envido: 2, real: 3 };
 const ENVIDO_NAMES = { envido: 'Envido', real: 'Real envido', falta: 'Falta envido' };
-const SENAS = ['p2', 'p4', 'p5', 'p11', 'p10', 'unos', 'sietes', 'tres', 'dos', 'uno'];
+const SENAS = ['p2', 'p4', 'p5', 'p11', 'p10', 'unos', 'sietes', 'tres', 'dos', 'uno', 'nada'];
 
 // Geometría de la mesa: coordenadas con centro (0,0) y radio 1. El asiento 0 está abajo (ángulo 0)
 // y los ángulos crecen hacia la derecha de cada jugador (sentido en que se juega al truco).

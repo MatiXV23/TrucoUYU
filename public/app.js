@@ -28,12 +28,13 @@
     p10: ['😉', true, '10 de la muestra'],
     unos: ['😏', false, '1 de espada o de basto'],
     sietes: ['😏', true, '7 de espada o de oro'],
-    tres: ['😩', false, '3'],
+    tres: ['🫦', false, '3'],
     dos: ['😮', false, '2'],
     uno: ['😛', false, '1'],
+    nada: ['😑', false, 'No tengo nada'],
   };
   const senaFace = ([emoji, mirrored]) => `<span class="emo${mirrored ? ' mirror' : ''}">${emoji}</span>`;
-  const FRASES = ['Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
+  const FRASES = ['Sí', 'No', 'Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
     'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?'];
 
   // ---------- Preferencias y almacenamiento ----------
