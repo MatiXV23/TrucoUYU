@@ -26,7 +26,7 @@ const SUIT_NAMES = { o: 'oro', c: 'copa', e: 'espada', b: 'basto' };
 const RANKS = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12];
 const MODES = [2, 4, 6];
 const TARGETS = [30, 40];
-const MAX_ROOMS = 500;
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 500;
 
 const CALLS = {
   envido: '¡Envido!',
@@ -274,6 +274,11 @@ function onJoin(ws, msg) {
   if (p) {
     if (p.ws && p.ws !== ws) p.ws.close(4000, 'replaced');
     Object.assign(p, { ws, name, connected: true });
+    clearTimeout(p.goneTimer);
+    if (p.announcedGone) {
+      p.announcedGone = false;
+      addLog(room, { kind: 'sys', text: `${p.name} volvió.` });
+    }
   } else {
     p = { id: pid, name, ws, seat: -1, connected: true };
     room.players.set(pid, p);
@@ -526,8 +531,12 @@ const server = http.createServer((req, res) => {
   });
 });
 
+// Dentro de Docker las IPs son internas del contenedor y no le sirven a nadie.
+const IN_DOCKER = fs.existsSync('/.dockerenv');
+
 function lanUrls() {
   const urls = [];
+  if (IN_DOCKER) return urls;
   for (const list of Object.values(os.networkInterfaces())) {
     for (const ni of list || []) if (ni.family === 'IPv4' && !ni.internal) urls.push(`http://${ni.address}:${PORT}`);
   }
@@ -547,8 +556,14 @@ wss.on('connection', (ws) => {
     if (p && p.ws === ws) {
       p.ws = null;
       p.connected = false;
-      addLog(ctx.room, { kind: 'sys', text: `${p.name} se desconectó.` });
       sync(ctx.room);
+      // Bloquear el celular corta la conexión unos segundos: solo se avisa si no vuelve enseguida.
+      clearTimeout(p.goneTimer);
+      p.goneTimer = setTimeout(() => {
+        if (p.connected || !ctx.room.players.has(p.id)) return;
+        p.announcedGone = true;
+        addLog(ctx.room, { kind: 'sys', text: `${p.name} se desconectó.` });
+      }, 15000);
     }
   });
   send(ws, { t: 'hello', lan: lanUrls() });
@@ -575,6 +590,6 @@ setInterval(() => {
 }, 5 * 60 * 1000);
 
 server.listen(PORT, () => {
-  console.log(`Truco uruguayo listo en http://localhost:${PORT}`);
+  console.log(IN_DOCKER ? `Truco uruguayo escuchando en el puerto ${PORT} del contenedor` : `Truco uruguayo listo en http://localhost:${PORT}`);
   for (const u of lanUrls()) console.log(`  En tu red local: ${u}`);
 });

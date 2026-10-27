@@ -1,3 +1,8 @@
 node_modules
-.claude
 .git
+.github
+.claude
+.env
+.env.example
+docker-compose.yml
+README.md

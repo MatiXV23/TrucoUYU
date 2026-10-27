@@ -11,6 +11,8 @@
   const SEAT_COLORS = ['#4aa8ff', '#ff6b5b', '#7ed957', '#ffb84d', '#c792ff', '#ffe066'];
   const TEAM_COLORS = ['var(--teamA)', 'var(--teamB)'];
   const PIEZA_VAL = { 2: 30, 4: 29, 5: 28, 11: 27, 10: 27 };
+  // Debe coincidir con las media queries de style.css donde el panel lateral pasa a ser un cajón.
+  const DRAWER_MQ = '(max-width: 900px), (max-height: 520px) and (orientation: landscape)';
   const MENUS = {
     envido: [['envido', 'Envido'], ['real', 'Real envido'], ['falta', 'Falta envido']],
     flor: [['flor', 'Flor'], ['contraflor', 'Contraflor'], ['alresto', 'Contraflor al resto'], ['achico', 'Con flor me achico']],
@@ -135,7 +137,10 @@
       case 'log':
         addLogEntry(m.entry);
         if (m.entry.kind === 'deal') sfx('deal');
-        if (m.entry.kind === 'chat') showBubble(m.entry.seat, m.entry.text, 'chat');
+        if (m.entry.kind === 'chat') {
+          showBubble(m.entry.seat, m.entry.text, 'chat');
+          if (matchMedia(DRAWER_MQ).matches && !$('#side').classList.contains('open')) $('#sideBtn').classList.add('unread');
+        }
         break;
       case 'say': showBubble(m.seat, m.text, 'say'); sfx('call'); break;
       case 'sena': onSena(m); break;
@@ -236,12 +241,16 @@
   function renderSeats() {
     const mySeat = S.you.seat;
     // En pantallas angostas la mesa ocupa todo el ancho: los carteles de los costados se acercan al centro para no cortarse.
-    const tableW = tableEl.offsetWidth || 1;
-    const maxX = ($('#tableWrap').offsetWidth / 2 - 60) / (tableW / 2);
+    // Lo mismo arriba y abajo cuando la mesa ocupa todo el alto (celular acostado).
+    const half = (tableEl.offsetWidth || 2) / 2;
+    const wrap = $('#tableWrap');
+    const maxX = (wrap.offsetWidth / 2 - 60) / half;
+    const maxY = (wrap.offsetHeight / 2 - 40) / half;
     let html = '';
     for (let k = 0; k < S.mode; k++) {
       const pos = seatScreen(k, 0.94);
       pos.x = clamp(pos.x, -maxX, maxX);
+      pos.y = clamp(pos.y, -maxY, maxY);
       const s = S.seats[k];
       const team = TEAM_COLORS[teamOf(k)];
       const cls = ['seat', k === mySeat ? 'me' : '', s && !s.connected ? 'off' : ''].join(' ');
@@ -390,6 +399,13 @@
         </div>
       </div>`;
     }).join('');
+
+    // Tanteador compacto de la barra superior (en celulares el panel lateral va escondido).
+    const label = (t) => (mine < 0 ? `E${t + 1}` : t === mine ? 'Nos' : 'Ellos');
+    const first = mine === 1 ? 1 : 0;
+    const second = 1 - first;
+    $('#sideBtn').innerHTML = `<span style="color:${TEAM_COLORS[first]}">${label(first)} ${S.score[first]}</span>` +
+      `<span class="muted">·</span><span style="color:${TEAM_COLORS[second]}">${S.score[second]} ${label(second)}</span>`;
 
     const watching = S.spectators.map((p) => esc(p.name));
     $('#people').innerHTML = watching.length ? `Mirando: ${watching.join(', ')}` : '';
@@ -892,6 +908,8 @@
 
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('#menu, [data-menu]')) closeMenu();
+    // En celular, tocar fuera del cajón del tanteador lo cierra.
+    if (!e.target.closest('#side, #sideBtn, dialog')) $('#side').classList.remove('open');
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeMenu();
@@ -933,7 +951,10 @@
     }
   });
 
-  $('#sideBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
+  $('#sideBtn').addEventListener('click', () => {
+    $('#side').classList.toggle('open');
+    $('#sideBtn').classList.remove('unread');
+  });
   $('#sideClose').addEventListener('click', () => $('#side').classList.remove('open'));
 
   // ---------- Diálogos ----------
