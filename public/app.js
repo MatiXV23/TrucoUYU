@@ -224,6 +224,26 @@
     while (target - prev < -180) target += 360;
     return target;
   }
+  // Rondas pico (3 contra 3): cada uno juega mano a mano contra el que tiene enfrente.
+  const DUEL_COLORS = ['#f2c14e', '#7ed957', '#c792ff'];
+  const isPico = () => S.round === 'pico' && S.mode === 6;
+  const rivalOf = (seat) => (seat + 3) % 6;
+
+  // En una pico es mano de su duelo el que juega primero de los dos (el más cercano a la derecha del que reparte).
+  function isManoSeat(k) {
+    if (!isPico()) return k === S.mano;
+    if (S.mano < 0) return false;
+    const order = (s) => (s - S.mano + S.mode) % S.mode;
+    return order(k) < order(rivalOf(k));
+  }
+
+  // Cantos sin responder en mi ámbito: toda la mesa en una redonda, mi duelo en una pico.
+  function myPending() {
+    const scope = isPico() && seated() ? String(S.you.seat % 3) : 'all';
+    const pending = S.pending[scope] || {};
+    return ['envido', 'truco'].map((cat) => pending[cat]).filter(Boolean);
+  }
+
   function seatName(seat) {
     const s = S.seats[seat];
     return s ? s.name : `Asiento ${seat + 1}`;
@@ -255,12 +275,14 @@
       pos.y = clamp(pos.y, -maxY, maxY);
       const s = S.seats[k];
       const team = TEAM_COLORS[teamOf(k)];
-      const cls = ['seat', k === mySeat ? 'me' : '', s && !s.connected ? 'off' : ''].join(' ');
+      const rival = isPico() && mySeat >= 0 && k === rivalOf(mySeat);
+      const cls = ['seat', k === mySeat ? 'me' : '', rival ? 'rival' : '', s && !s.connected ? 'off' : ''].join(' ');
       let inner = '';
       if (k !== mySeat && S.handCounts[k]) inner += `<div class="fan">${'<i class="mini back"></i>'.repeat(S.handCounts[k])}</div>`;
       const badges = [];
       if (k === S.dealer) badges.push('<span class="badge dealer">Reparte</span>');
-      if (k === S.mano) badges.push('<span class="badge mano">Mano</span>');
+      if (isManoSeat(k)) badges.push('<span class="badge mano">Mano</span>');
+      if (isPico()) badges.push(`<span class="badge duel" style="--duel:${DUEL_COLORS[k % 3]}" title="Mano a mano ${(k % 3) + 1}">⚔ ${(k % 3) + 1}</span>`);
       if (badges.length) inner += `<div class="badges">${badges.join('')}</div>`;
       if (s && s.connected) {
         inner += `<div class="plate" style="--team:${team}"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span></div>`;
@@ -380,11 +402,12 @@
     for (const n of existing.values()) n.remove();
     if (!hand.length) {
       const { canDeal, dealerSeat } = dealTurn();
-      const msg = !seated()
+      let msg = !seated()
         ? 'Estás mirando. Tocá un lugar libre de la mesa para sentarte.'
         : canDeal
           ? 'Sin cartas en la mano. Tocá «Repartir» para dar.'
           : `Sin cartas en la mano. Esperá a que reparta ${esc(dealerSeat.name)}.`;
+      if (S.mode === 6) msg += ` Próxima: ronda ${S.nextRound === 'pico' ? 'pico (mano a mano)' : 'redonda'}.`;
       el.insertAdjacentHTML('beforeend', `<p class="empty-hand">${msg}</p>`);
     }
 
@@ -458,13 +481,19 @@
     const m = muestraCard();
     const parts = [];
     if (S.dealer >= 0) {
+      if (S.mode === 6 && S.round) parts.push(isPico() ? '<b>Ronda pico</b>' : 'Ronda redonda');
       parts.push(`Reparte ${esc(seatName(S.dealer))}`);
-      if (S.mano >= 0) parts.push(`Mano: ${esc(seatName(S.mano))}`);
+      if (isPico() && seated()) parts.push(`Tu rival: ${esc(seatName(rivalOf(S.you.seat)))}`);
+      else if (S.mano >= 0) parts.push(`Mano: ${esc(seatName(S.mano))}`);
       if (m) parts.push(`Muestra: ${m.r} de ${SUIT_NAMES[m.s]}`);
     } else {
       parts.push('Cuando estén todos, tocá «Repartir».');
     }
     $('#turnInfo').innerHTML = parts.join(' · ');
+    const tag = $('#roundTag');
+    tag.hidden = !(S.mode === 6 && S.round && S.dealer >= 0);
+    tag.textContent = isPico() ? 'Pico · mano a mano' : 'Redonda';
+    tag.classList.toggle('pico', isPico());
 
     const on = seated();
     $$('#calls .btn, .tools .btn').forEach((b) => (b.disabled = !on));
@@ -475,18 +504,22 @@
     $('#dealInfo').hidden = canDeal || !dealerSeat;
     $('#dealInfo').textContent = dealerSeat ? `Reparte ${dealerSeat.name}` : '';
 
-    // Quiero / No quiero solo aparecen si el otro equipo cantó algo que todavía no se respondió.
-    const pending = ['envido', 'truco'].map((cat) => S.pending[cat]).filter(Boolean);
+    // Quiero / No quiero solo aparecen si el rival cantó algo que todavía no se respondió
+    // (en una pico, solo dentro de tu mano a mano).
+    const pending = myPending();
     const toAnswer = on ? pending.find((c) => c.team !== teamOf(S.you.seat)) : null;
     $$('[data-say="quiero"], [data-say="noquiero"]').forEach((b) => (b.hidden = !toAnswer));
     const shown = toAnswer || pending[0];
-    $('#pendingInfo').hidden = !shown;
+    const info = $('#pendingInfo');
+    info.classList.toggle('mine', !!toAnswer);
     if (shown) {
-      $('#pendingInfo').classList.toggle('mine', !!toAnswer);
-      $('#pendingInfo').textContent = toAnswer
+      info.textContent = toAnswer
         ? `${seatName(shown.seat)} cantó ${shown.text} — ¿querés?`
         : `Esperando respuesta: ${shown.text}`;
+    } else if (isPico() && on && S.cards.some((c) => c.zone === 'hand')) {
+      info.textContent = `⚔ Ronda pico: jugás contra ${seatName(rivalOf(S.you.seat))}`;
     }
+    info.hidden = !shown && !(isPico() && on && S.cards.some((c) => c.zone === 'hand'));
     $('#standBtn').textContent = on ? 'Levantarme (mirar)' : 'Estás mirando';
     $('#standBtn').disabled = !on;
   }

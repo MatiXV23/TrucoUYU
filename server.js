@@ -139,15 +139,38 @@ function gather(room) {
   }
   room.deck = shuffle(room.cards.slice());
   room.muestra = null;
-  room.pending = { envido: null, truco: null };
+  room.pending = {};
   room.hand = (room.hand || 0) + 1;
 }
 
-// El canto pendiente que le toca responder a un equipo (el envido primero).
-function answerable(room, team) {
+// ---------- Rondas pico (3 contra 3) ----------
+// Mientras ningún equipo está en las buenas se alternan una mano redonda (todos juntos) y una pico,
+// en la que cada uno juega mano a mano contra el que tiene enfrente. Después, solo redondas.
+
+const isPico = (room) => room.round === 'pico';
+const rivalOf = (seat) => (seat + 3) % 6;
+
+function nextRoundType(room) {
+  if (room.mode !== 6 || Math.max(...room.score) >= room.target / 2) return 'redonda';
+  return room.round === 'redonda' ? 'pico' : 'redonda';
+}
+
+// Los cantos se responden dentro de su ámbito: toda la mesa en una redonda, cada duelo en una pico.
+function scopeOf(room, seat) {
+  return isPico(room) ? String(seat % 3) : 'all';
+}
+
+function pendingFor(room, seat) {
+  const scope = scopeOf(room, seat);
+  return room.pending[scope] || (room.pending[scope] = { envido: null, truco: null });
+}
+
+// El canto pendiente que le toca responder a un jugador (el envido primero).
+function answerable(room, seat) {
+  const pending = pendingFor(room, seat);
   for (const cat of ['envido', 'truco']) {
-    const call = room.pending[cat];
-    if (call && call.team !== team) return { cat, ...call };
+    const call = pending[cat];
+    if (call && call.team !== seat % 2) return { cat, ...call };
   }
   return null;
 }
@@ -158,19 +181,31 @@ function teamNames(room, team) {
 }
 
 // No quisieron el truco: quien lo cantó se lleva los puntos y la mano se termina.
+// En una ronda pico solo se termina ese duelo; los otros dos siguen jugando.
 function trucoRejected(room, call) {
   const pts = TRUCO_POINTS[call.key];
   room.score[call.team] = Math.min(room.target, room.score[call.team] + pts);
+  const pico = isPico(room);
+  const duel = pico ? ` (${seatName(room, call.seat)} contra ${seatName(room, rivalOf(call.seat))})` : '';
   addLog(room, {
     kind: 'deal',
-    text: `No quisieron el ${TRUCO_NAMES[call.key]}: ${pts} ${pts === 1 ? 'punto' : 'puntos'} para ${teamNames(room, call.team)} (${room.score[0]} a ${room.score[1]}). Se terminó la mano.`,
+    text: `No quisieron el ${TRUCO_NAMES[call.key]}${duel}: ${pts} ${pts === 1 ? 'punto' : 'puntos'} para ${teamNames(room, call.team)} (${room.score[0]} a ${room.score[1]}). ${pico ? 'Se terminó ese mano a mano.' : 'Se terminó la mano.'}`,
   });
   if (room.score[call.team] === room.target) addLog(room, { kind: 'deal', text: `¡Ganó el equipo ${call.team + 1}!` });
   // Un momento para que se vea el "No quiero" antes de levantar las cartas (salvo que ya hayan repartido otra).
   const hand = room.hand;
+  const duelSeats = [call.seat, rivalOf(call.seat)];
   setTimeout(() => {
     if (room.hand !== hand) return;
-    gather(room);
+    if (!pico) gather(room);
+    else {
+      for (const c of room.cards) {
+        if (c.zone !== 'deck' && c.id !== room.muestra && duelSeats.includes(c.seat)) {
+          Object.assign(c, { zone: 'deck', seat: -1, up: false });
+          room.deck.unshift(c);
+        }
+      }
+    }
     sync(room);
   }, 2000);
 }
@@ -195,7 +230,9 @@ function deal(room, p) {
   if (!occ.length) return;
   let dealer = room.nextDealer;
   if (dealer < 0 || !room.seats[dealer]) dealer = p.seat >= 0 ? p.seat : occ[0];
+  const roundType = nextRoundType(room);
   gather(room);
+  room.round = roundType;
   const mano = occ.length > 1 ? nextOccupied(room, dealer) : dealer;
   room.dealer = dealer;
   room.mano = mano;
@@ -214,7 +251,8 @@ function deal(room, p) {
   const off = 0.07;
   Object.assign(m, { zone: 'table', seat: -1, up: true, z: 1, rot: -a + 90, x: p0.x + Math.cos(rad(a)) * off, y: p0.y - Math.sin(rad(a)) * off });
   room.muestra = m.id;
-  addLog(room, { kind: 'deal', text: `Reparte ${seatName(room, dealer)}. Es mano ${seatName(room, mano)}. Muestra: ${cardName(m)}.` });
+  const kind = room.mode === 6 ? (isPico(room) ? 'Ronda pico (mano a mano). ' : 'Ronda redonda. ') : '';
+  addLog(room, { kind: 'deal', text: `${kind}Reparte ${seatName(room, dealer)}. Es mano ${seatName(room, mano)}. Muestra: ${cardName(m)}.` });
 }
 
 function seatName(room, seat) {
@@ -272,6 +310,8 @@ function viewFor(room, me) {
     mano: room.mano,
     nextDealer: room.nextDealer >= 0 && room.seats[room.nextDealer] ? room.nextDealer : -1,
     pending: room.pending,
+    round: room.round || null,
+    nextRound: nextRoundType(room),
     score: room.score,
     target: room.target,
     handCounts,
@@ -363,7 +403,7 @@ function setMode(room, n) {
     room.seats[i] = id;
     room.players.get(id).seat = i;
   });
-  Object.assign(room, { dealer: -1, mano: -1, nextDealer: -1, deckPos: { x: 0, y: 0, rot: 0 } });
+  Object.assign(room, { dealer: -1, mano: -1, nextDealer: -1, round: null, deckPos: { x: 0, y: 0, rot: 0 } });
   addLog(room, { kind: 'sys', text: `La mesa ahora es para ${n} jugadores.` });
 }
 
@@ -448,6 +488,7 @@ function onMessage(ws, raw) {
     }
     case 'resetScore':
       room.score = [0, 0];
+      room.round = null; // la alternancia de rondas pico vuelve a empezar con una redonda
       addLog(room, { kind: 'sys', text: `${p.name} reinició el tanteador.` });
       return sync(room);
   }
@@ -460,19 +501,20 @@ function onMessage(ws, raw) {
       if (msg.key === 'tantos' && Number.isInteger(msg.n) && msg.n >= 0 && msg.n <= 47) text = `Tengo ${msg.n}`;
       if (!text) return;
       const team = p.seat % 2;
+      const pending = pendingFor(room, p.seat);
       let rejected = null;
       if (msg.key === 'quiero' || msg.key === 'noquiero') {
-        const call = answerable(room, team);
+        const call = answerable(room, p.seat);
         if (!call) return send(p.ws, { t: 'error', msg: 'No hay ningún canto para responder.' });
-        room.pending[call.cat] = null;
+        pending[call.cat] = null;
         if (msg.key === 'noquiero' && call.cat === 'truco') rejected = call;
       } else if (PENDING[msg.key]) {
-        room.pending[PENDING[msg.key]] = { key: msg.key, seat: p.seat, team, text };
+        pending[PENDING[msg.key]] = { key: msg.key, seat: p.seat, team, text };
       } else if (msg.key === 'flor') {
-        room.pending.envido = null; // la flor anula el envido
+        pending.envido = null; // la flor anula el envido
       } else if (msg.key === 'achico') {
-        const call = answerable(room, team);
-        if (call && call.cat === 'envido') room.pending.envido = null;
+        const call = answerable(room, p.seat);
+        if (call && call.cat === 'envido') pending.envido = null;
       }
       if (msg.key === 'mazo') {
         for (const c of room.cards) {

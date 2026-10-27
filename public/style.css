@@ -368,6 +368,21 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 }
 .badge.dealer { background: var(--gold); color: #2a1a06; border-color: transparent; }
 .badge.mano { background: #e8f1ff; color: #12325a; border-color: transparent; }
+.badge.duel { background: #1b130d; color: var(--duel); border-color: var(--duel); }
+.seat.rival .plate { box-shadow: 0 0 0 3px var(--gold), 0 4px 12px rgba(0, 0, 0, 0.4); }
+#roundTag {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 700 clamp(11px, 2.2cqmin, 16px) Georgia, serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(233, 245, 224, 0.4);
+  white-space: nowrap;
+  pointer-events: none;
+}
+#roundTag.pico { color: rgba(242, 193, 78, 0.85); }
 .fan { display: flex; height: 26px; align-items: flex-end; padding: 0 4px; }
 .mini {
   width: 17px;
