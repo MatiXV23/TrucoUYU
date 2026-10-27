@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Truco Uruguayo</title>
+  <meta name="description" content="Mesa virtual para jugar al truco uruguayo con amigos, de 2 a 6 jugadores.">
+  <meta name="theme-color" content="#14100c">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Entrada -->
+  <main id="lobby">
+    <div class="lobby-card">
+      <div class="brand">
+        <img src="favicon.svg" alt="" width="56" height="56">
+        <div>
+          <h1>Truco Uruguayo</h1>
+          <p>Una mesa virtual para jugar con amigos, de 2 a 6.</p>
+        </div>
+      </div>
+
+      <label class="field">
+        <span>Tu nombre</span>
+        <input id="nameInput" maxlength="18" autocomplete="nickname" placeholder="Ej: Pocho">
+      </label>
+
+      <section class="lobby-block" id="joinBlock">
+        <h2>Unirse a una sala</h2>
+        <div class="row">
+          <input id="codeInput" maxlength="4" placeholder="CÓDIGO" autocomplete="off" spellcheck="false">
+          <button class="btn primary" id="joinBtn">Entrar</button>
+        </div>
+      </section>
+
+      <section class="lobby-block">
+        <h2>Crear una sala nueva</h2>
+        <div class="modes">
+          <button class="btn mode" data-mode="2"><b>2</b><small>mano a mano</small></button>
+          <button class="btn mode" data-mode="4"><b>4</b><small>2 contra 2</small></button>
+          <button class="btn mode" data-mode="6"><b>6</b><small>3 contra 3</small></button>
+        </div>
+      </section>
+
+      <p class="lobby-status" id="lobbyStatus">Conectando…</p>
+    </div>
+  </main>
+
+  <!-- Juego -->
+  <div id="game" hidden>
+    <header id="topbar">
+      <div class="room-chip">
+        <span class="muted">Sala</span>
+        <strong id="roomCode">----</strong>
+        <button class="btn small" id="copyLink" title="Copiar el enlace para invitar">Invitar</button>
+      </div>
+      <div id="turnInfo" class="muted"></div>
+      <div class="top-actions">
+        <span id="connDot" class="conn" title="Conexión"></span>
+        <button class="btn icon" id="helpBtn" title="Ayuda y jerarquía de cartas" aria-label="Ayuda">?</button>
+        <button class="btn icon" id="settingsBtn" title="Ajustes de la mesa" aria-label="Ajustes">⚙</button>
+        <button class="btn icon" id="sideBtn" title="Tanteador y chat" aria-label="Tanteador y chat">☰</button>
+      </div>
+    </header>
+
+    <section id="tableWrap">
+      <div id="table">
+        <div id="rim"></div>
+        <div id="felt">
+          <svg id="emblem" viewBox="-50 -50 100 100" aria-hidden="true">
+            <g fill="none" stroke="currentColor" stroke-width="1.2">
+              <circle r="14"/>
+              <circle r="44"/>
+              <path d="M0-20v-10M0 20v10M-20 0h-10M20 0h10M-14.1-14.1l-7 -7M14.1 14.1l7 7M14.1-14.1l7-7M-14.1 14.1l-7 7"/>
+            </g>
+          </svg>
+        </div>
+        <div id="deck" hidden><span></span></div>
+        <div id="cards"></div>
+        <div id="seats"></div>
+        <div id="bubbles"></div>
+        <div id="cursors"></div>
+      </div>
+    </section>
+
+    <section id="bottom">
+      <div id="handBar">
+        <div class="tools">
+          <button class="btn" id="dealBtn">Repartir</button>
+          <button class="btn" id="showBtn" title="Poner tus cartas boca arriba en la mesa">Mostrar</button>
+          <button class="btn ghost" id="gatherBtn" title="Juntar todas las cartas al mazo">Juntar</button>
+        </div>
+        <div id="hand" aria-label="Tu mano"></div>
+        <div id="handInfo"></div>
+      </div>
+      <nav id="calls" aria-label="Cantos">
+        <button class="btn call" data-menu="envido">Envido ▴</button>
+        <button class="btn call" data-menu="flor">Flor ▴</button>
+        <button class="btn call hot" data-menu="truco">Truco ▴</button>
+        <button class="btn call ok" data-say="quiero">Quiero</button>
+        <button class="btn call no" data-say="noquiero">No quiero</button>
+        <button class="btn call" data-menu="tantos">Tantos ▴</button>
+        <button class="btn call" data-menu="senas" id="senasBtn">Señas ▴</button>
+        <button class="btn call ghost" data-say="mazo">Al mazo</button>
+      </nav>
+    </section>
+
+    <aside id="side">
+      <div class="side-head">
+        <h2>Tanteador</h2>
+        <button class="btn icon" id="sideClose" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="score"></div>
+      <div id="people"></div>
+      <div id="log" aria-live="polite"></div>
+      <form id="chatForm" autocomplete="off">
+        <input id="chatInput" maxlength="240" placeholder="Escribí algo…">
+        <button class="btn">Enviar</button>
+      </form>
+    </aside>
+  </div>
+
+  <div id="menu" hidden></div>
+  <div id="ghost" hidden></div>
+  <div id="toast" role="status"></div>
+
+  <dialog id="help" closedby="any" aria-labelledby="helpTitle">
+    <div class="dlg-head">
+      <h2 id="helpTitle">Cómo se usa la mesa</h2>
+      <form method="dialog"><button class="btn icon" aria-label="Cerrar">✕</button></form>
+    </div>
+    <div class="dlg-body">
+      <div id="hierarchy"></div>
+      <h3>Controles</h3>
+      <ul class="controls">
+        <li><b>Jugar una carta:</b> arrastrala desde tu mano a la mesa, o tocala y elegí <em>Jugar</em> / <em>Tapada</em>. Doble clic la juega boca arriba.</li>
+        <li><b>Dar vuelta una carta tuya en la mesa:</b> doble clic o clic derecho.</li>
+        <li><b>Mover cartas:</b> cualquier carta de la mesa se puede arrastrar. Si arrastrás una carta tuya hasta tu mano, vuelve a la mano.</li>
+        <li><b>Repartir:</b> junta, mezcla, da 3 cartas a cada uno empezando por la mano y da vuelta la muestra. El mazo pasa a la derecha solo.</li>
+        <li><b>Cantos:</b> los botones de abajo muestran un globo sobre tu lugar y quedan en el registro.</li>
+        <li><b>Señas:</b> solo las ven tus compañeros.</li>
+        <li><b>Tanteador:</b> se anota a mano con los botones + y −, como con los porotos.</li>
+      </ul>
+      <p class="muted">La mesa no impone reglas: igual que en una mesa de verdad, los jugadores se encargan de cantar y anotar.</p>
+    </div>
+  </dialog>
+
+  <dialog id="settings" closedby="any" aria-labelledby="settingsTitle">
+    <div class="dlg-head">
+      <h2 id="settingsTitle">Ajustes</h2>
+      <form method="dialog"><button class="btn icon" aria-label="Cerrar">✕</button></form>
+    </div>
+    <div class="dlg-body settings">
+      <div class="set-row">
+        <span>Jugadores en la mesa</span>
+        <div class="seg" id="modeSeg">
+          <button class="btn" data-n="2">2</button><button class="btn" data-n="4">4</button><button class="btn" data-n="6">6</button>
+        </div>
+      </div>
+      <p class="muted small" id="modeNote">Solo quien creó la sala puede cambiarlo. Cambiar el modo junta las cartas.</p>
+      <div class="set-row">
+        <span>Se juega a</span>
+        <div class="seg" id="targetSeg">
+          <button class="btn" data-v="30">30</button><button class="btn" data-v="40">40</button>
+        </div>
+      </div>
+      <label class="set-row"><span>Sonidos</span><input type="checkbox" id="soundToggle"></label>
+      <label class="set-row"><span>Mostrar mis tantos al lado de la mano</span><input type="checkbox" id="helperToggle"></label>
+      <div class="set-actions">
+        <button class="btn" id="resetScoreBtn">Reiniciar tanteador</button>
+        <button class="btn" id="standBtn">Levantarme (mirar)</button>
+        <button class="btn no" id="leaveBtn">Salir de la sala</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="cards.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
