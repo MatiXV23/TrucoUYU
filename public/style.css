@@ -415,8 +415,27 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   0%, 100% { box-shadow: 0 0 0 2px #fff4d6, 0 0 6px 2px rgba(255, 236, 190, 0.35); }
   50% { box-shadow: 0 0 0 3px #fff4d6, 0 0 16px 6px rgba(255, 236, 190, 0.6); }
 }
+/* Aura dorada y suave alrededor del que tiene que tirar (y detrás de tu mano cuando te toca a vos). */
+.seat.turn::before,
+#handWrap.my-turn::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 205, 100, 0.8), rgba(255, 205, 100, 0.38) 50%, transparent);
+  pointer-events: none;
+  animation: aura 2.4s ease-in-out infinite;
+}
+.seat.turn::before { inset: -34px -48px; }
+#handWrap { isolation: isolate; }
+#handWrap.my-turn::before { inset: -34px -70px -14px; }
+@keyframes aura {
+  0%, 100% { opacity: 0.55; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
 @media (prefers-reduced-motion: reduce) {
   .seat.turn .plate { animation: none; box-shadow: 0 0 0 3px #fff4d6; }
+  .seat.turn::before, #handWrap.my-turn::before { animation: none; opacity: 0.8; }
 }
 #roundTag {
   position: absolute;

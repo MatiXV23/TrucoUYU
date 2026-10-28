@@ -697,6 +697,7 @@
       else openMenu(btn, open, true);
     }
     $('#senasBtn').hidden = S.mode === 2;
+    $('#handWrap').classList.toggle('my-turn', myTurn());
 
     const { canDeal, waitMsg } = dealTurn();
     $('#dealBtn').hidden = !canDeal;
