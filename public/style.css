@@ -861,6 +861,25 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 
 @media (max-width: 900px), (max-height: 520px) and (orientation: landscape) {
   #game { grid-template-columns: minmax(0, 1fr); }
+  /* iOS 26 desenfoca la parte de arriba de la app instalada salvo que la tape una barra fija u opaca de todo
+     el ancho: la barra de arriba es sticky y del color del fondo, y se funde con un degradé hacia la mesa. */
+  #topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: #1a120c;
+    padding-bottom: 6px;
+  }
+  #topbar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 12px;
+    background: linear-gradient(#1a120c, transparent);
+    pointer-events: none;
+  }
   #sideBtn { display: inline-flex; }
   #sideClose { display: inline-grid; }
   #side {
@@ -908,6 +927,21 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 
 /* Celular acostado: la mesa a la izquierda ocupando todo el alto, controles a la derecha. */
 @media (max-height: 520px) and (orientation: landscape) {
+  /* Acostado la barra de arriba no ocupa todo el ancho: en la app instalada una franja fija y opaca tapa
+     el borde de arriba para que iOS no desenfoque la mesa (ver #topbar más arriba). */
+  @media (display-mode: standalone) {
+    body::before {
+      content: "";
+      position: fixed;
+      z-index: 45;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 12px;
+      background: #1a120c;
+      pointer-events: none;
+    }
+  }
   #game {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 44vw);
     grid-template-rows: auto minmax(0, 1fr);
