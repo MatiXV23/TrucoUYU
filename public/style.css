@@ -181,7 +181,6 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 }
 .room-chip { display: flex; align-items: center; gap: 8px; }
 .room-chip strong { font-size: 18px; letter-spacing: 0.15em; color: var(--gold); }
-#turnInfo { text-align: center; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
 #sideBtn { display: none; align-items: center; gap: 4px; position: relative; padding: 4px 9px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #sideBtn.unread::after {
@@ -608,6 +607,16 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   #handWrap.tucked #hand:hover .hcard::after { opacity: 0; }
 }
 #hand .empty-hand { align-self: center; color: var(--muted); font-size: 13px; text-align: center; max-width: 260px; }
+#hand .deal-here { display: grid; justify-items: center; gap: 6px; }
+.deal-here .btn {
+  min-width: 200px;
+  min-height: 56px;
+  padding: 12px 32px;
+  font-size: 20px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 4px rgba(242, 193, 78, 0.25), 0 8px 22px rgba(0, 0, 0, 0.5);
+  animation: nudge 0.3s ease;
+}
 .hcard {
   position: relative;
   width: var(--hand-w);
@@ -910,7 +919,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 
 @media (max-width: 640px) {
   #topbar { padding: 8px 10px 0; }
-  #turnInfo { display: none; }
   #bottom { padding: 0 8px max(8px, env(safe-area-inset-bottom)); }
   .room-label { display: none; }
   #handBar { grid-template-columns: 1fr; justify-items: center; gap: 6px; }
@@ -947,7 +955,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
     grid-template-rows: auto minmax(0, 1fr);
   }
   #topbar { grid-column: 2; grid-row: 1; padding: 6px 8px 0; gap: 6px; }
-  #turnInfo, .room-label { display: none; }
+  .room-label { display: none; }
   .btn.icon { width: 32px; height: 32px; }
   #sideBtn { min-height: 32px; }
   #tableWrap { grid-column: 1; grid-row: 1 / 3; }

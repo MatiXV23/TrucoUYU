@@ -284,9 +284,11 @@
     return ['envido', 'truco'].map((cat) => pending[cat]).filter(Boolean);
   }
 
-  // Asientos a los que les toca tirar (uno por ámbito: en la pico solo juega una pareja a la vez).
-  // Mientras se dicen los tantos, el turno es del que tiene que hablar; si no, del que tiene que tirar.
-  const turnSeats = () => Object.values(S.games || {}).map((g) => (g.declare ? g.declare.speaker : g.turn)).filter((t) => t >= 0);
+  // Asientos a los que les toca (uno por ámbito: en la pico solo juega una pareja a la vez). Mientras se dicen
+  // los tantos, el que tiene que hablar; con un canto sin contestar, los que lo tienen que contestar; si no,
+  // el que tiene que tirar.
+  const turnSeats = () => Object.values(S.games || {}).flatMap((g) => (g.declare ? [g.declare.speaker] : g.answer.length ? g.answer : [g.turn])).filter((t) => t >= 0);
+  const handOpen = () => Object.values(S.games || {}).some((g) => !g.decided);
   const myTurn = () => seated() && Object.values(S.games || {}).some((g) => !g.declare && g.turn === S.you.seat) && !myPending().length;
   // Los tantos que se están diciendo en mi ámbito (o null).
   const myDeclare = () => (S.games && S.games[myScope()] && S.games[myScope()].declare) || null;
@@ -354,7 +356,8 @@
       if (turn) inner += turnArrow(pos);
       if (k !== mySeat && S.handCounts[k]) inner += `<div class="fan">${'<i class="mini back"></i>'.repeat(S.handCounts[k])}</div>`;
       const badges = [];
-      if (k === S.dealer) badges.push('<span class="badge dealer">Reparte</span>');
+      // Antes de repartir, «Reparte» el que le toca; ya repartidas, «Repartió» el que dio.
+      if (handOpen() ? k === S.dealer : k === S.nextDealer) badges.push(`<span class="badge dealer">${handOpen() ? 'Repartió' : 'Reparte'}</span>`);
       if (isManoSeat(k)) badges.push('<span class="badge mano">Mano</span>');
       const duel = isPico() && S.duel ? S.duel.order.indexOf(k % 3) : -1;
       if (duel >= 0) {
@@ -568,9 +571,9 @@
     const dealerSeat = nd >= 0 ? S.seats[nd] : null;
     const missing = S.seats.filter((s) => !s).length;
     // Tampoco mientras se juega la mano.
-    const open = Object.values(S.games || {}).some((g) => !g.decided);
-    const canDeal = seated() && !missing && !open && (!dealerSeat || !dealerSeat.connected || nd === S.you.seat);
-    const waitMsg = missing ? (missing === 1 ? 'Falta 1 jugador' : `Faltan ${missing} jugadores`) : dealerSeat ? `Reparte ${dealerSeat.name}` : '';
+    const canDeal = seated() && !missing && !handOpen() && (!dealerSeat || !dealerSeat.connected || nd === S.you.seat);
+    // Quién reparte ya lo dice el cartel de su lugar en la mesa.
+    const waitMsg = missing ? (missing === 1 ? 'Falta 1 jugador' : `Faltan ${missing} jugadores`) : '';
     return { canDeal, dealerSeat, waitMsg };
   }
 
@@ -582,7 +585,20 @@
     const el = $('#hand');
     const hand = myHand();
     const existing = new Map($$('.hcard', el).map((n) => [n.dataset.id, n]));
-    $$('.empty-hand', el).forEach((n) => n.remove());
+    // Sin cartas queda el aviso (o el botón de repartir) en el lugar de la mano; se rehace solo si cambia,
+    // así un toque a medio hacer sobre el botón no se pierde con cada estado.
+    let empty = '';
+    if (!hand.length) {
+      const { canDeal, waitMsg } = dealTurn();
+      const next = S.mode === 6 ? `próxima: ${S.nextRound === 'pico' ? 'pico' : 'redonda'}` : '';
+      if (seated() && canDeal) {
+        empty = `<div class="empty-hand deal-here"><button class="btn primary" data-deal>Repartir</button>${next ? `<span>${next}</span>` : ''}</div>`;
+      } else {
+        const msg = [!seated() ? 'Tocá un lugar libre para sentarte' : esc(waitMsg), next].filter(Boolean).join(' · ');
+        if (msg) empty = `<p class="empty-hand">${msg}</p>`;
+      }
+    }
+    $$('.empty-hand', el).forEach((n) => n.dataset.html !== empty && n.remove());
     hand.forEach((c, i) => {
       let n = existing.get(c.id);
       if (!n) {
@@ -612,11 +628,9 @@
     for (const n of existing.values()) n.remove();
     $('#handToggle').hidden = !hand.length;
     $('#handWrap').classList.toggle('tucked', prefs.tucked && hand.length > 0);
-    if (!hand.length) {
-      const { canDeal, waitMsg } = dealTurn();
-      let msg = !seated() ? 'Tocá un lugar libre para sentarte' : canDeal ? 'Tocá «Repartir»' : esc(waitMsg);
-      if (S.mode === 6) msg += ` · próxima: ${S.nextRound === 'pico' ? 'pico' : 'redonda'}`;
-      el.insertAdjacentHTML('beforeend', `<p class="empty-hand">${msg}</p>`);
+    if (empty && !$('.empty-hand', el)) {
+      el.insertAdjacentHTML('beforeend', empty);
+      $('.empty-hand', el).dataset.html = empty;
     }
 
     if (tipFor && tipFor.isConnected && tipFor.classList.contains('hcard')) {
@@ -694,18 +708,6 @@
 
   function renderTopbar() {
     $('#roomCode').textContent = S.code;
-    const m = muestraCard();
-    const parts = [];
-    if (S.dealer >= 0) {
-      if (S.mode === 6 && S.round) parts.push(isPico() ? '<b>Ronda pico</b>' : 'Ronda redonda');
-      parts.push(`Reparte ${esc(seatName(S.dealer))}`);
-      if (isPico() && seated()) parts.push(`Tu rival: ${esc(seatName(rivalOf(S.you.seat)))}`);
-      else if (S.mano >= 0) parts.push(`Mano: ${esc(seatName(S.mano))}`);
-      if (m) parts.push(`Muestra: ${m.r} de ${SUIT_NAMES[m.s]}`);
-    } else {
-      parts.push('Cuando estén todos, se puede repartir.');
-    }
-    $('#turnInfo').innerHTML = parts.join(' · ');
     const tag = $('#roundTag');
     tag.hidden = !(S.mode === 6 && S.round && S.dealer >= 0);
     // En el celular «mano a mano» no entra entre los carteles de los costados: queda «Pico · 1 de 3».
@@ -754,7 +756,8 @@
     $('#handWrap').classList.toggle('my-turn', myTurn());
 
     const { canDeal, waitMsg } = dealTurn();
-    $('#dealBtn').hidden = !canDeal;
+    // Con la mano vacía el botón grande está en el medio, en el lugar de las cartas.
+    $('#dealBtn').hidden = !canDeal || !myHand().length;
     $('#dealInfo').hidden = canDeal || !waitMsg;
     $('#dealInfo').textContent = waitMsg;
 
@@ -1321,9 +1324,13 @@
 
   // ---------- Botones de la mesa ----------
 
-  $('#dealBtn').addEventListener('click', () => {
+  const dealNow = () => {
     if (needSeat()) return;
     send({ t: 'deal' });
+  };
+  $('#dealBtn').addEventListener('click', dealNow);
+  $('#hand').addEventListener('click', (e) => {
+    if (e.target.closest('[data-deal]')) dealNow();
   });
 
   $('#chatForm').addEventListener('submit', (e) => {

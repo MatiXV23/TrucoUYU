@@ -219,11 +219,20 @@ function answerable(room, seat) {
   return null;
 }
 
-// Una flor cantada espera que cada jugador del otro equipo conteste: "tiene" (se la cede) o, si también
+// Una flor cantada espera que cada jugador del otro equipo que todavía no tiró en la primera conteste: "tiene" (se la cede) o, si también
 // tiene flor, flor, contraflor o contraflor al resto. Devuelve esa flor si a este jugador le falta contestar.
 function florToAnswer(room, seat) {
   const call = pendingFor(room, seat).envido;
   return call && call.key === 'flor' && call.waiting.includes(seat) ? call : null;
+}
+
+// Los que tienen que contestar el canto pendiente de una mano (a la flor, los que todavía no dijeron «tiene»).
+function answerers(room, g) {
+  const pending = pendingFor(room, g.seats[0]);
+  const call = pending.envido || pending.truco;
+  if (!call || g.result || g.cut) return [];
+  if (call.key === 'flor') return call.waiting;
+  return g.seats.filter((x) => x % 2 !== call.team && !g.folded.includes(x));
 }
 
 function teamNames(room, team) {
@@ -249,11 +258,11 @@ const florPoints = (room, key) => (key === 'contraflor' ? (isPico(room) ? 4 : 6)
 const FLOR_NAMES = { flor: 'Flor', contraflor: 'Contraflor', alresto: 'Contraflor al resto' };
 const envidoPoints = (room, keys) => (keys.includes('falta') ? faltaPoints(room) : keys.reduce((t, k) => t + ENVIDO_POINTS[k], 0));
 
-const inGame = (g, seat) => !!g && !g.result && g.seats.includes(seat) && !g.folded.includes(seat);
+const inGame = (g, seat) => !!g && !g.result && !g.cut && g.seats.includes(seat) && !g.folded.includes(seat);
 
 // A quién le toca tirar: en la baza en juego, el primero que falta empezando por el que la abrió.
 function turnOf(room, g) {
-  if (!g || g.result || g.tricks.length >= 3) return -1;
+  if (!g || g.result || g.cut || g.tricks.length >= 3) return -1;
   if (isPico(room) && pairOf(g.seats[0]) !== activePair(room)) return -1;
   const cards = g.trickCards[g.tricks.length];
   const start = Math.max(0, g.seats.indexOf(g.lead));
@@ -392,9 +401,11 @@ function callError(room, seat, key) {
     if (g.ceded.includes(seat)) return 'Ya dijiste que tiene.';
     if (g.contra || g.florRejected) return 'La flor ya se jugó.';
     if (g.tricks.length) return 'La flor se canta en la primera.';
+    if (g.plays[seat]) return 'La flor se canta antes de tirar la primera carta.';
     if (g.envido && g.envido.status !== 'pending') return 'El envido ya se jugó.';
-    // En tu turno, o para contestar (una flor, o el envido que te cantaron).
-    const answering = florToAnswer(room, seat) || (pending.envido && pending.envido.team !== team);
+    // En tu turno, para contestar una flor, o mientras hay un envido sin contestar (de cualquier equipo):
+    // la flor lo anula.
+    const answering = florToAnswer(room, seat) || (pending.envido && pending.envido.key !== 'flor');
     if (!answering && turnOf(room, g) !== seat) return 'La flor se canta en tu turno.';
     return null;
   }
@@ -404,6 +415,8 @@ function callError(room, seat, key) {
     if (!hasFlor()) return 'No tenés flor.';
     if (g.ceded.includes(seat)) return 'Ya dijiste que tiene.';
     if (g.contra || g.florRejected) return 'La contraflor ya se jugó.';
+    // Contestar con contraflor es cantar la flor propia: si ya tiró en la primera sin cantarla, la perdió.
+    if (!g.flores.includes(seat) && g.plays[seat]) return 'La flor se canta antes de tirar la primera carta.';
     const call = pending.envido;
     if (call && call.team === team) return 'Esperá la respuesta.';
     if (key === 'contraflor' && call && call.key !== 'flor') return 'Ya cantaron contraflor.';
@@ -489,16 +502,14 @@ function decide(room, g, team, points, reason) {
   later(() => gather(room), 4000);
 }
 
-// Anota la mano y deja una línea en el chat, por ejemplo "Envido +2 Nos (35) · Truco +2 Ellos".
-// Cada renglón va con el equipo; el navegador lo muestra como Nos / Ellos (en la pico, con el nombre).
-function endRound(room) {
-  if (room.scored || !room.games) return;
-  room.scored = true;
+// Lo que suma cada equipo con lo que se definió de la mano (los tantos, la flor no cantada y el truco), los
+// renglones del desglose y las cartas que se muestran. No cambia nada: endRound lo anota.
+function tally(room) {
   const pico = isPico(room);
   const add = [0, 0];
   const items = [];
   const m = room.muestraCard;
-  const show = []; // cartas de los tantos que el ganador del envido no llegó a jugar
+  const show = []; // cartas que se muestran al final: los tantos del ganador del envido y las flores cantadas
   for (const g of Object.values(room.games)) {
     const credit = (team, pts, label, detail = null) => {
       add[team] += pts;
@@ -516,6 +527,7 @@ function endRound(room) {
     if (g.flores.length) {
       // La flor anula el envido.
       const florOf = (x) => (g.flores.includes(x) ? rules.flor(room.dealt[x], m) : -1);
+      for (const x of g.flores) show.push(...room.dealt[x].map((c) => ({ ...c, seat: x })));
       if (g.contra) {
         const w = winnerBy(florOf);
         credit(w % 2, florPoints(room, g.contra), FLOR_NAMES[g.contra], florOf(w));
@@ -557,10 +569,26 @@ function endRound(room) {
       items.push({ label: 'Sin terminar', pts: 0, team: null, who: pico ? duelNames(room, pairOf(g.seats[0])) : null });
     }
   }
+  return { add, items, show };
+}
+
+// Anota la mano y deja una línea en el chat, por ejemplo "Envido +2 Nos (35) · Truco +2 Ellos".
+// Cada renglón va con el equipo; el navegador lo muestra como Nos / Ellos (en la pico, con el nombre).
+function endRound(room) {
+  if (room.scored || !room.games) return;
+  room.scored = true;
+  let { add, items, show } = tally(room);
+  // Si con esto alguno ganó el partido, lo que quedó sin jugar no hace falta mostrarlo.
+  if ([0, 1].some((t) => add[t] && room.score[t] + add[t] >= room.target)) items = items.filter((i) => i.team !== null);
   for (const t of [0, 1]) room.score[t] = Math.min(room.target, room.score[t] + add[t]);
   for (const x of show) {
     const c = room.cards.find((k) => k.s === x.s && k.r === x.r);
-    if (c.zone === 'table') continue;
+    // Las que se jugaron tapadas se dan vuelta donde están; las que no se jugaron van a la segunda fila.
+    if (c.zone === 'table') {
+      c.up = true;
+      continue;
+    }
+    if (c.zone === 'deck') room.deck.splice(room.deck.indexOf(c), 1); // se fue al mazo
     Object.assign(c, freeSlot(room, x.seat, 3), { zone: 'table', seat: x.seat, up: true, z: ++room.z });
   }
   const text = items.map((i) => (i.team === null ? `${i.label}${i.who ? ` (${i.who})` : ''}`
@@ -570,6 +598,24 @@ function endRound(room) {
 }
 
 const handOpen = (room) => !!room.games && !room.scored;
+
+// Si con lo que ya se definió (el envido, la flor, o un mano a mano de la pico) un equipo llega a los puntos
+// del partido, la mano se corta ahí: no tiene sentido seguir jugándola.
+function cutIfWon(room) {
+  if (!handOpen(room)) return;
+  const games = Object.values(room.games);
+  if (games.some((g) => pendingFor(room, g.seats[0]).envido || declaring(g))) return;
+  const { add } = tally(room);
+  if (![0, 1].some((t) => add[t] && room.score[t] + add[t] >= room.target)) return;
+  for (const g of games) g.cut = true;
+  endRound(room);
+  const hand = room.hand;
+  setTimeout(() => {
+    if (room.hand !== hand) return;
+    gather(room);
+    sync(room);
+  }, 6500);
+}
 
 // Al mazo: sus cartas vuelven al mazo y deja de jugar la mano. Si se fue todo el equipo (o el jugador, en la
 // pico), la mano es del otro. Le pasa también al que sacan de la sala o se va en medio de una mano.
@@ -717,8 +763,9 @@ function viewFor(room, me) {
     round: room.round || null,
     duel: room.duel,
     games: Object.fromEntries(Object.entries(room.games || {}).map(([k, g]) => [k, {
-      seats: g.seats, tricks: g.tricks, lead: g.lead, decided: !!g.result, played: g.trickCards[Math.min(g.tricks.length, 2)].map((c) => c.seat),
+      seats: g.seats, tricks: g.tricks, lead: g.lead, decided: !!(g.result || g.cut), played: g.trickCards[Math.min(g.tricks.length, 2)].map((c) => c.seat),
       turn: turnOf(room, g),
+      answer: answerers(room, g),
       declare: declaring(g) ? { speaker: speakerOf(g), best: g.declare.best } : null,
     }])),
     myTantos: mySeat >= 0 ? declareValue(room, mySeat) : null,
@@ -976,8 +1023,11 @@ function onMessage(ws, raw) {
           pending.envido = null; // contestar flor con flor: se comparan y no hace falta que contesten los demás
         } else if (!pending.envido || pending.envido.key !== 'flor') {
           // La flor anula el envido, y ahora todo el otro equipo tiene que contestarla.
-          const waiting = g.seats.filter((x) => x % 2 !== team && !g.folded.includes(x));
-          pending.envido = { key: 'flor', seat: p.seat, team, text, waiting };
+          // La contestan solo los que todavía no tiraron en la primera: los que ya tiraron tuvieron su
+          // momento de cantar flor. Si no queda nadie, la flor queda cantada sin respuesta.
+          g.envido = null;
+          const waiting = g.seats.filter((x) => x % 2 !== team && !g.folded.includes(x) && !g.plays[x]);
+          pending.envido = waiting.length ? { key: 'flor', seat: p.seat, team, text, waiting } : null;
         }
       } else if (msg.key === 'tiene') {
         const call = pending.envido;
@@ -995,6 +1045,7 @@ function onMessage(ws, raw) {
         decide(room, g, rejected.team, TRUCO_POINTS[rejected.key], 'noquiero');
       }
       if (msg.key === 'mazo') fold(room, p.seat);
+      cutIfWon(room);
       return sync(room);
     }
     case 'sena': {
@@ -1035,6 +1086,7 @@ function onMessage(ws, raw) {
       Object.assign(c, pos, { zone: 'table', up: !!msg.up && !forcedDown, z: ++room.z });
       broadcast(room, { t: 'sfx', kind: 'card' });
       recordPlay(room, p, c, forcedDown);
+      cutIfWon(room);
       return sync(room);
     }
     // Cada uno acomoda solo sus cartas de la baza en juego y la última que tiró (la carta de muestra no se mueve).
