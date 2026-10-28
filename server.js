@@ -20,6 +20,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 const SUITS = ['o', 'c', 'e', 'b'];
@@ -109,6 +110,7 @@ function createRoom(mode) {
     mode,
     seats: Array(mode).fill(null),
     players: new Map(),
+    banned: new Set(), // los que sacó el que creó la sala: no pueden volver a entrar
     hostId: null,
     cards: [],
     deck: [],
@@ -672,7 +674,7 @@ function viewFor(room, me) {
   }
   return {
     t: 'state',
-    you: { id: me.id, seat: mySeat, host: canAdmin(room, me) },
+    you: { id: me.id, seat: mySeat, host: canAdmin(room, me), owner: room.hostId === me.id },
     code: room.code,
     mode: room.mode,
     seats: room.seats.map((id) => {
@@ -733,6 +735,7 @@ function onJoin(ws, msg) {
   } else {
     room = rooms.get(String(msg.room || '').toUpperCase().trim());
     if (!room) return send(ws, { t: 'error', msg: 'Esa sala no existe (o se cerró).', fatal: true });
+    if (room.banned.has(pid)) return send(ws, { t: 'error', msg: 'Te sacaron de esta sala.', fatal: true });
   }
 
   let p = room.players.get(pid);
@@ -876,6 +879,21 @@ function onMessage(ws, raw) {
       room.round = null; // la alternancia de rondas pico vuelve a empezar con una redonda
       addLog(room, { kind: 'sys', text: `${p.name} reinició el tanteador.` });
       return sync(room);
+    // Solo el que creó la sala saca gente. El lugar queda libre (con sus cartas, para el que se siente).
+    case 'kick': {
+      const q = room.players.get(msg.id);
+      if (room.hostId !== p.id || !q || q === p) return;
+      if (q.seat >= 0) room.seats[q.seat] = null;
+      room.players.delete(q.id);
+      room.banned.add(q.id);
+      clearTimeout(q.goneTimer);
+      if (q.ws) {
+        send(q.ws, { t: 'kicked' });
+        q.ws.ctx = null;
+      }
+      addLog(room, { kind: 'sys', text: `${p.name} sacó a ${q.name} de la sala.` });
+      return sync(room);
+    }
   }
 
   if (!seated) return;
@@ -1072,9 +1090,10 @@ const server = http.createServer((req, res) => {
 });
 
 // Cloudflare cachea JS y CSS por horas aunque pidamos no-cache: el HTML (que no se cachea) los pide
-// con ?v=<hash del contenido>, así cada versión nueva usa otra URL.
+// con ?v=<hash del contenido>, así cada versión nueva usa otra URL. El service worker se registra
+// con la misma versión (desde app.js), así que también entra en el hash.
 const ASSET_VERSION = crypto.createHash('sha1')
-  .update(['app.js', 'cards.js', 'rules.js', 'style.css'].map((f) => fs.readFileSync(path.join(PUBLIC_DIR, f))).join(''))
+  .update(['app.js', 'cards.js', 'rules.js', 'style.css', 'sw.js'].map((f) => fs.readFileSync(path.join(PUBLIC_DIR, f))).join(''))
   .digest('hex')
   .slice(0, 10);
 

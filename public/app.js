@@ -52,11 +52,18 @@
   const params = new URLSearchParams(location.search);
   const demoPid = /^[a-z0-9]{8,40}$/i.test(params.get('jugador') || '') ? params.get('jugador') : null;
 
-  let pid = demoPid || sget('sessionStorage', 'truco.pid');
-  if (!pid) {
-    pid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
-    sset('sessionStorage', 'truco.pid', pid);
-  }
+  // El jugador y su sala se guardan en el navegador (localStorage): si se cierra el navegador o la app y se
+  // vuelve a abrir, entra con el mismo usuario a su lugar. La pestaña los recuerda primero (sessionStorage),
+  // así una pestaña que ya estaba jugando no cambia de identidad. La demo usa sus ?jugador= y no guarda nada.
+  const keep = (k, v) => {
+    if (demoPid) return;
+    sset('sessionStorage', k, v);
+    sset('localStorage', k, v);
+  };
+  const kept = (k) => sget('sessionStorage', k) || sget('localStorage', k);
+  let pid = demoPid || kept('truco.pid');
+  if (!pid) pid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  keep('truco.pid', pid);
   const prefs = {
     sound: demoPid ? params.get('sonido') === '1' : sget('localStorage', 'truco.sound') !== '0',
     helper: sget('localStorage', 'truco.helper') !== '0',
@@ -162,6 +169,10 @@
       case 'say': showBubble(m.seat, m.text, 'say'); sfx('call'); break;
       case 'sena': onSena(m); break;
       case 'mv': onRemoteMove(m); break;
+      case 'kicked':
+        leaveLocal();
+        $('#lobbyStatus').textContent = 'Te sacaron de la sala.';
+        break;
       case 'cur': onCursor(m); break;
       case 'sfx': sfx(m.kind); break;
       case 'error':
@@ -179,13 +190,14 @@
     S = m;
     room = m.code;
     if (entering) {
-      sset('sessionStorage', 'truco.room', room);
+      keep('truco.room', room);
       history.replaceState(null, '', `?sala=${room}`);
       $('#lobby').hidden = true;
       $('#game').hidden = false;
     }
     if (selected && !S.cards.some((c) => c.id === selected && c.zone === 'hand')) selected = null;
     render();
+    if ($('#settings').open) renderSettings();
   }
 
   function leaveLocal() {
@@ -193,7 +205,7 @@
     room = null;
     selected = null;
     drag = null;
-    sset('sessionStorage', 'truco.room', '');
+    keep('truco.room', '');
     cardEls.clear();
     cursors.clear();
     $('#cards').innerHTML = '';
@@ -334,16 +346,19 @@
       const s = S.seats[k];
       const team = TEAM_COLORS[teamOf(k)];
       const rival = isPico() && mySeat >= 0 && k === rivalOf(mySeat);
-      const cls = ['seat', k === mySeat ? 'me' : '', rival ? 'rival' : '', s && !s.connected ? 'off' : '', turnSeats().includes(k) ? 'turn' : ''].join(' ');
+      const turn = turnSeats().includes(k);
+      const talking = !!$(`#bubbles [data-seat="${k}"]:not(.out)`);
+      const cls = ['seat', k === mySeat ? 'me' : '', rival ? 'rival' : '', s && !s.connected ? 'off' : '', turn ? 'turn' : '', talking ? 'talking' : ''].join(' ');
       let inner = '';
+      if (turn) inner += turnArrow(pos);
       if (k !== mySeat && S.handCounts[k]) inner += `<div class="fan">${'<i class="mini back"></i>'.repeat(S.handCounts[k])}</div>`;
       const badges = [];
       if (k === S.dealer) badges.push('<span class="badge dealer">Reparte</span>');
       if (isManoSeat(k)) badges.push('<span class="badge mano">Mano</span>');
-      const turn = isPico() && S.duel ? S.duel.order.indexOf(k % 3) : -1;
-      if (turn >= 0) {
-        const state = turn < S.duel.active ? 'done' : turn === S.duel.active ? 'now' : '';
-        badges.push(`<span class="badge duel ${state}" style="--duel:${DUEL_COLORS[turn]}" title="Mano a mano ${turn + 1} de ${S.duel.order.length}">⚔ ${turn + 1}</span>`);
+      const duel = isPico() && S.duel ? S.duel.order.indexOf(k % 3) : -1;
+      if (duel >= 0) {
+        const state = duel < S.duel.active ? 'done' : duel === S.duel.active ? 'now' : '';
+        badges.push(`<span class="badge duel ${state}" style="--duel:${DUEL_COLORS[duel]}" title="Mano a mano ${duel + 1} de ${S.duel.order.length}">⚔ ${duel + 1}</span>`);
       }
       if (badges.length) inner += `<div class="badges">${badges.join('')}</div>`;
       const crown = first.has(k) ? '<span class="first" title="Ganó la primera">👑 1era</span>' : '';
@@ -357,6 +372,37 @@
       html += `<div class="${cls}" style="left:${pct(pos.x)};top:${pct(pos.y)}">${inner}</div>`;
     }
     $('#seats').innerHTML = html;
+    // Si con sus cartas y marcas un cartel igual se sale de la pantalla (celular acostado, 6 en la mesa), se corre para adentro.
+    const box = wrap.getBoundingClientRect();
+    for (const el of $$('#seats .seat')) {
+      const r = el.getBoundingClientRect();
+      const dx = Math.max(0, box.left + 4 - r.left) - Math.max(0, r.right - box.right + 4);
+      const dy = Math.max(0, box.top + 6 - r.top) - Math.max(0, r.bottom - box.bottom + 4);
+      if (dx || dy) el.style.translate = `${dx}px ${dy}px`;
+    }
+    $$('#seats .turn-arrow').forEach(placeArrow);
+  }
+
+  // Flecha que señala al que le toca: va del lado del centro de la mesa y apunta a su cartel.
+  function turnArrow(pos) {
+    const len = Math.hypot(pos.x, pos.y) || 1;
+    const ux = -pos.x / len;
+    const uy = -pos.y / len;
+    const rot = (Math.atan2(ux, -uy) * 180) / Math.PI;
+    return `<i class="turn-arrow" aria-hidden="true" data-ux="${ux.toFixed(3)}" data-uy="${uy.toFixed(3)}" style="--rot:${rot.toFixed(1)}deg"></i>`;
+  }
+  // Sale del centro del cartel hacia el centro de la mesa hasta salir del lugar (cartas, carteles), y ahí se pone.
+  function placeArrow(el) {
+    const seat = el.parentElement;
+    const plate = $('.plate', seat);
+    const ux = +el.dataset.ux;
+    const uy = +el.dataset.uy;
+    const cx = plate.offsetLeft + plate.offsetWidth / 2;
+    const cy = plate.offsetTop + plate.offsetHeight / 2;
+    const reach = (c, u, size) => (u > 0.01 ? (size - c) / u : u < -0.01 ? c / -u : Infinity);
+    const t = Math.min(reach(cx, ux, seat.offsetWidth), reach(cy, uy, seat.offsetHeight)) + 17;
+    el.style.left = `${(cx + ux * t).toFixed(1)}px`;
+    el.style.top = `${(cy + uy * t).toFixed(1)}px`;
   }
 
   function renderCards() {
@@ -663,7 +709,8 @@
     $('#turnInfo').innerHTML = parts.join(' · ');
     const tag = $('#roundTag');
     tag.hidden = !(S.mode === 6 && S.round && S.dealer >= 0);
-    tag.textContent = !isPico() ? 'Redonda' : activePair() !== null ? `Pico · mano a mano ${S.duel.active + 1} de ${S.duel.order.length}` : 'Pico';
+    // En el celular «mano a mano» no entra entre los carteles de los costados: queda «Pico · 1 de 3».
+    tag.innerHTML = !isPico() ? 'Redonda' : activePair() !== null ? `Pico · <span class="long">mano a mano </span>${S.duel.active + 1} de ${S.duel.order.length}` : 'Pico';
     tag.classList.toggle('pico', isPico());
 
     const on = seated();
@@ -821,9 +868,20 @@
     el.style.left = pct(p.x);
     el.style.top = pct(p.y);
     layer.appendChild(el);
+    // En una pantalla angosta el globo de los lugares de los costados se salía: se corre para adentro.
+    const t = tableEl.getBoundingClientRect();
+    const box = $('#tableWrap').getBoundingClientRect();
+    const cx = t.left + ((1 + p.x) / 2) * t.width;
+    const half = el.offsetWidth / 2;
+    const dx = Math.max(0, box.left + 4 - (cx - half)) - Math.max(0, cx + half - box.right + 4);
+    if (dx) el.style.translate = `${dx}px 0`;
+    // Mientras habla, la flecha de turno se esconde para no quedar debajo del globito.
+    const talking = (on) => $('#seats').children[seat]?.classList.toggle('talking', on);
+    talking(true);
     clearTimeout(bubbleTimers.get(seat));
     bubbleTimers.set(seat, setTimeout(() => {
       el.classList.add('out');
+      talking(false);
       setTimeout(() => el.remove(), 400);
     }, kind === 'say' ? 3200 : 4500));
   }
@@ -1180,11 +1238,18 @@
     }
     menu.classList.toggle('two-cols', key === 'frases');
     menu.innerHTML = html;
+    menu.style.maxHeight = '';
     menu.hidden = false;
     const r = btn.getBoundingClientRect();
     const m = menu.getBoundingClientRect();
+    // Va arriba del botón si entra (o si arriba hay más lugar); si no entra en ningún lado, se achica y se desplaza.
+    const above = r.top - 16;
+    const below = innerHeight - r.bottom - 16;
+    const up = m.height <= above || above >= below;
+    const h = Math.min(m.height, up ? above : below);
+    if (h < m.height) menu.style.maxHeight = `${h}px`;
     menu.style.left = `${clamp(r.left + r.width / 2 - m.width / 2, 8, innerWidth - m.width - 8)}px`;
-    menu.style.top = `${r.top - m.height - 8 < 8 ? r.bottom + 8 : r.top - m.height - 8}px`;
+    menu.style.top = `${up ? r.top - h - 8 : r.bottom + 8}px`;
   }
 
   $('#calls').addEventListener('click', async (e) => {
@@ -1299,7 +1364,21 @@
     $('#modeNote').hidden = S.you.host;
     $('#soundToggle').checked = prefs.sound;
     $('#helperToggle').checked = prefs.helper;
+    // El que creó la sala puede sacar a cualquiera (sentado o mirando).
+    $('#playersSet').hidden = !S.you.owner;
+    if (!S.you.owner) return;
+    const people = S.seats.map((p, k) => p && { ...p, seat: k }).filter(Boolean).concat(S.spectators.map((p) => ({ ...p, seat: -1 })));
+    $('#playersList').innerHTML = people.map((p) => `<div class="player-row">
+        <span class="who"><span class="dot" style="background:${p.seat >= 0 ? SEAT_COLORS[p.seat] : 'var(--muted)'}"></span><span>${esc(p.name)}${p.seat < 0 ? ' (mirando)' : ''}${p.connected ? '' : ' (desconectado)'}</span></span>
+        ${p.id === S.you.id ? '<span class="muted small">Vos</span>' : `<button class="btn no" data-kick="${esc(p.id)}" data-name="${esc(p.name)}">Sacar</button>`}
+      </div>`).join('');
   }
+  $('#playersList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-kick]');
+    if (!b) return;
+    const ok = await ask({ title: `¿Sacar a ${b.dataset.name}?`, text: 'Sale de la sala y no puede volver a entrar. Su lugar queda libre.', ok: 'Sacar', danger: true });
+    if (ok) send({ t: 'kick', id: b.dataset.kick });
+  });
 
   $('#settingsBtn').addEventListener('click', () => {
     renderSettings();
@@ -1396,8 +1475,9 @@
     if (name) send({ t: 'join', create: true, mode: Number(b.dataset.mode), name, pid });
   }));
 
-  // Con ?sala=XXXX en el enlace se completa el código; si recargaste la página estando en esa sala, se vuelve a entrar sola.
-  const urlRoom = (new URLSearchParams(location.search).get('sala') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  // Con ?sala=XXXX en el enlace se completa el código; si estabas en esa sala (o en alguna, al abrir la página sin
+  // enlace) y cerraste o recargaste, se vuelve a entrar sola.
+  const urlRoom = (params.get('sala') || (demoPid ? '' : kept('truco.room')) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   setInvite(!!urlRoom);
   if (demoPid && params.get('nombre')) {
     nameInput.value = params.get('nombre').slice(0, 18);
@@ -1407,7 +1487,7 @@
     window.trucoDemo = { state: () => S, tantos: () => (S && seated() ? myTantos() : null) };
   } else if (urlRoom) {
     codeInput.value = urlRoom;
-    if (myName() && sget('sessionStorage', 'truco.room') === urlRoom) room = urlRoom;
+    if (myName() && kept('truco.room') === urlRoom) room = urlRoom;
     else (myName() ? $('#joinBtn') : nameInput).focus();
   }
 
@@ -1415,4 +1495,10 @@
 
   setConn(false);
   connect();
+
+  // App instalable (PWA): el service worker va con la misma versión que app.js, así cada deploy lo renueva.
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) {
+    const v = (document.currentScript && new URL(document.currentScript.src).searchParams.get('v')) || '';
+    addEventListener('load', () => navigator.serviceWorker.register(`/sw.js${v ? `?v=${v}` : ''}`).catch(() => {}));
+  }
 })();

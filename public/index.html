@@ -6,6 +6,13 @@
   <title>Truco Uruguayo</title>
   <meta name="description" content="Mesa virtual para jugar al truco uruguayo con amigos, de 2 a 6 jugadores.">
   <meta name="theme-color" content="#14100c">
+  <!-- Instalable en la pantalla de inicio (Android e iPhone): pantalla completa, sin barra del navegador. -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Truco">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -184,6 +191,10 @@
       </div>
       <label class="set-row"><span>Sonidos</span><input type="checkbox" id="soundToggle"></label>
       <label class="set-row"><span>Mostrar mis tantos al lado de la mano</span><input type="checkbox" id="helperToggle"></label>
+      <div id="playersSet" hidden>
+        <span>Jugadores</span>
+        <div id="playersList"></div>
+      </div>
       <div class="set-actions">
         <button class="btn" id="resetScoreBtn">Reiniciar tanteador</button>
         <button class="btn" id="standBtn">Levantarme (mirar)</button>
