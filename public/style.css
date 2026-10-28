@@ -716,7 +716,40 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   padding-right: 4px;
 }
 .entry { line-height: 1.35; overflow-wrap: anywhere; }
-.entry.sys, .entry.score { color: var(--muted); font-size: 12px; }
+.entry.sys { color: var(--muted); font-size: 12px; }
+.entry.score {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffd9c9;
+  background: rgba(208, 69, 58, 0.18);
+  border-left: 3px solid var(--no);
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+/* Aviso grande cuando alguien cambia los puntos a mano (ver showScoreAlert). */
+#scoreAlert {
+  position: fixed;
+  z-index: 950;
+  left: 50%;
+  top: calc(env(safe-area-inset-top) + 64px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(520px, calc(100vw - 24px));
+  padding: 10px 16px;
+  border: 2px solid var(--no);
+  border-radius: 12px;
+  background: #3a1913;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 4px rgba(208, 69, 58, 0.25);
+  cursor: pointer;
+}
+#scoreAlert.in { animation: alertIn 0.35s ease; }
+@keyframes alertIn {
+  from { opacity: 0; transform: translate(-50%, -12px) scale(0.96); }
+}
 .entry.deal { color: var(--gold); font-size: 12px; border-top: 1px solid var(--line); padding-top: 4px; margin-top: 2px; }
 .entry.say .txt { font-weight: 800; }
 .entry.result { color: var(--gold); font-size: 12px; font-weight: 600; }

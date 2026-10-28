@@ -179,6 +179,8 @@ const duelNames = (room, pair) => `${seatName(room, pair)} y ${seatName(room, pa
 function finishDuel(room, pair) {
   if (activePair(room) !== pair) return;
   room.duel.active++;
+  // Un mano a mano que ya se definió mientras esperaba (sacaron a uno de la sala) se saltea.
+  while (activePair(room) !== null && room.games[String(activePair(room))].result) room.duel.active++;
   if (activePair(room) === null) endRound(room);
 }
 
@@ -421,6 +423,8 @@ function callError(room, seat, key) {
     // Sin canto pendiente: el truco lo canta cualquiera; el retruco y el vale cuatro, el equipo que quiso el anterior.
     if (g.level !== n) return `No se puede cantar ${TRUCO_NAMES[key]} ahora.`;
     if (g.raiser !== null && g.raiser !== team) return 'Le toca subir al otro equipo.';
+    // Como el envido y la flor, se canta en tu turno (contestar uno que te cantaron se puede siempre).
+    if (turnOf(room, g) !== seat) return 'El truco se canta en tu turno.';
     return null;
   }
   return 'No se puede cantar eso.';
@@ -566,11 +570,32 @@ function endRound(room) {
 }
 
 const handOpen = (room) => !!room.games && !room.scored;
-function handStuck(room) {
-  return Object.values(room.games || {}).some((g) => g.seats.some((x) => {
-    const q = room.players.get(room.seats[x]);
-    return !q || !q.connected;
-  }));
+
+// Al mazo: sus cartas vuelven al mazo y deja de jugar la mano. Si se fue todo el equipo (o el jugador, en la
+// pico), la mano es del otro. Le pasa también al que sacan de la sala o se va en medio de una mano.
+function fold(room, seat) {
+  const g = gameOf(room, seat);
+  if (!inGame(g, seat)) return;
+  for (const c of room.cards) {
+    if (c.zone === 'hand' && c.seat === seat) {
+      Object.assign(c, { zone: 'deck', seat: -1, up: false });
+      room.deck.unshift(c);
+    }
+  }
+  g.folded.push(seat);
+  if (g.declare && !g.declare.done && !(seat in g.declare.spoken)) {
+    g.declare.order = g.declare.order.filter((x) => x !== seat);
+    if (speakerOf(g) < 0) g.declare.done = true;
+  }
+  // El que se va al mazo ya no contesta la flor.
+  const fl = florToAnswer(room, seat);
+  if (fl) {
+    fl.waiting = fl.waiting.filter((x) => x !== seat);
+    if (!fl.waiting.length) pendingFor(room, seat).envido = null;
+  }
+  const team = seat % 2;
+  if (g.seats.filter((x) => x % 2 === team).every((x) => g.folded.includes(x))) decide(room, g, 1 - team, g.level, 'mazo');
+  else resolveTricks(room, g);
 }
 
 function occupied(room) {
@@ -836,7 +861,10 @@ function onMessage(ws, raw) {
       if (isNum(msg.x) && isNum(msg.y)) broadcast(room, { t: 'cur', id: p.id, seat: p.seat, name: p.name, x: msg.x, y: msg.y }, p);
       return;
     case 'leave': {
-      if (seated) room.seats[p.seat] = null;
+      if (seated) {
+        fold(room, p.seat);
+        room.seats[p.seat] = null;
+      }
       room.players.delete(p.id);
       ws.ctx = null;
       if (room.hostId === p.id) room.hostId = room.players.keys().next().value || null;
@@ -869,7 +897,8 @@ function onMessage(ws, raw) {
       room.score[team] = clamp(before + d, 0, room.target);
       if (room.score[team] !== before) {
         const delta = room.score[team] - before;
-        addLog(room, { kind: 'score', ...by, team, text: `${delta > 0 ? '+' : ''}${delta} al equipo ${team + 1} (${room.score[0]} a ${room.score[1]})` });
+        // Va con el cambio y el tanteador nuevo: en la mesa se avisa bien visible a todos quién tocó los puntos.
+        addLog(room, { kind: 'score', ...by, team, delta, score: room.score.slice(), text: `${delta > 0 ? '+' : ''}${delta} al equipo ${team + 1} (${room.score[0]} a ${room.score[1]})` });
         if (room.score[team] === room.target) addLog(room, { kind: 'deal', text: `¡Ganó el equipo ${team + 1}!` });
       }
       return sync(room);
@@ -883,7 +912,10 @@ function onMessage(ws, raw) {
     case 'kick': {
       const q = room.players.get(msg.id);
       if (room.hostId !== p.id || !q || q === p) return;
-      if (q.seat >= 0) room.seats[q.seat] = null;
+      if (q.seat >= 0) {
+        fold(room, q.seat);
+        room.seats[q.seat] = null;
+      }
       room.players.delete(q.id);
       room.banned.add(q.id);
       clearTimeout(q.goneTimer);
@@ -956,36 +988,13 @@ function onMessage(ws, raw) {
         g.declared.push(p.seat);
         if (g.declare && !g.declare.done) declareStep(g, p.seat, msg.key === 'tantos' ? declareValue(room, p.seat) : null);
       }
-      if (msg.key === 'mazo') {
-        for (const c of room.cards) {
-          if (c.zone === 'hand' && c.seat === p.seat) {
-            Object.assign(c, { zone: 'deck', seat: -1, up: false });
-            room.deck.unshift(c);
-          }
-        }
-      }
       broadcast(room, { t: 'say', seat: p.seat, key: msg.key, text });
       addLog(room, { kind: 'say', ...by, text });
       if (rejected) {
         g.rejected = rejected.key;
         decide(room, g, rejected.team, TRUCO_POINTS[rejected.key], 'noquiero');
       }
-      // Al mazo: si se fue todo el equipo (o el jugador, en la pico), la mano es del otro.
-      if (msg.key === 'mazo') {
-        g.folded.push(p.seat);
-        if (g.declare && !g.declare.done && !(p.seat in g.declare.spoken)) {
-          g.declare.order = g.declare.order.filter((x) => x !== p.seat);
-          if (speakerOf(g) < 0) g.declare.done = true;
-        }
-        // El que se va al mazo ya no contesta la flor.
-        const fl = florToAnswer(room, p.seat);
-        if (fl) {
-          fl.waiting = fl.waiting.filter((x) => x !== p.seat);
-          if (!fl.waiting.length) pending.envido = null;
-        }
-        if (g.seats.filter((x) => x % 2 === team).every((x) => g.folded.includes(x))) decide(room, g, 1 - team, g.level, 'mazo');
-        else resolveTricks(room, g);
-      }
+      if (msg.key === 'mazo') fold(room, p.seat);
       return sync(room);
     }
     case 'sena': {
@@ -1000,8 +1009,9 @@ function onMessage(ws, raw) {
       // No se reparte hasta que los equipos estén completos.
       const missing = room.mode - occupied(room).length;
       if (missing) return send(p.ws, { t: 'error', msg: missing === 1 ? 'Falta 1 jugador para repartir.' : `Faltan ${missing} jugadores para repartir.` });
-      // Ni hasta que termine la mano, salvo que se haya desconectado alguien que la está jugando (si no, la mesa queda trabada).
-      if (handOpen(room) && !handStuck(room)) return send(p.ws, { t: 'error', msg: 'Todavía se está jugando la mano.' });
+      // Ni hasta que termine la mano. Si alguien se desconecta se lo espera; si no vuelve, el que creó la sala
+      // lo puede sacar y se va al mazo.
+      if (handOpen(room)) return send(p.ws, { t: 'error', msg: 'Todavía se está jugando la mano.' });
       // Reparte solo a quien le toca (si está desconectado, cualquiera puede repartir por él).
       const nd = room.nextDealer;
       const turn = nd >= 0 && room.players.get(room.seats[nd]);

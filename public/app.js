@@ -161,6 +161,7 @@
       case 'log':
         addLogEntry(m.entry);
         if (m.entry.kind === 'deal') sfx('deal');
+        if (m.entry.kind === 'score') showScoreAlert(m.entry);
         if (m.entry.kind === 'chat') {
           showBubble(m.entry.seat, m.entry.text, 'chat');
           if (matchMedia(DRAWER_MQ).matches && !$('#side').classList.contains('open')) $('#sideBtn').classList.add('unread');
@@ -566,11 +567,9 @@
     const nd = S.nextDealer;
     const dealerSeat = nd >= 0 ? S.seats[nd] : null;
     const missing = S.seats.filter((s) => !s).length;
-    // Tampoco mientras se juega la mano, salvo que se haya desconectado alguien que la está jugando.
-    const games = Object.values(S.games || {});
-    const open = games.some((g) => !g.decided);
-    const stuck = games.some((g) => g.seats.some((x) => !S.seats[x] || !S.seats[x].connected));
-    const canDeal = seated() && !missing && (!open || stuck) && (!dealerSeat || !dealerSeat.connected || nd === S.you.seat);
+    // Tampoco mientras se juega la mano.
+    const open = Object.values(S.games || {}).some((g) => !g.decided);
+    const canDeal = seated() && !missing && !open && (!dealerSeat || !dealerSeat.connected || nd === S.you.seat);
     const waitMsg = missing ? (missing === 1 ? 'Falta 1 jugador' : `Faltan ${missing} jugadores`) : dealerSeat ? `Reparte ${dealerSeat.name}` : '';
     return { canDeal, dealerSeat, waitMsg };
   }
@@ -835,7 +834,7 @@
     const who = e.name ? `<b style="color:${e.seat >= 0 ? SEAT_COLORS[e.seat] : 'inherit'}">${esc(e.name)}</b>` : '';
     if (e.kind === 'say') el.innerHTML = `${who}: <span class="txt">${esc(e.text)}</span>`;
     else if (e.kind === 'chat') el.innerHTML = `${who}: ${esc(e.text)}`;
-    else if (e.kind === 'score') el.innerHTML = `${who} anotó ${esc(e.text)}`;
+    else if (e.kind === 'score') el.innerHTML = e.delta ? `⚠ ${scoreChange(e, who)}` : `${who} anotó ${esc(e.text)}`;
     else if (e.kind === 'sena') el.innerHTML = `${who} ${e.html}`;
     else if (e.kind === 'result' && e.items) el.textContent = resultLine(e.items);
     else el.textContent = e.text;
@@ -844,6 +843,34 @@
     while (log.children.length > 150) log.firstChild.remove();
     if (atBottom) log.scrollTop = log.scrollHeight;
   }
+
+  // Cambio de puntos hecho a mano: «⚠ Mati le sumó 2 a Ellos · Nos 12 – Ellos 14».
+  function scoreChange(e, who) {
+    const mine = seated() ? teamOf(S.you.seat) : -1;
+    const side = (t) => (mine < 0 ? `Equipo ${t + 1}` : t === mine ? 'Nos' : 'Ellos');
+    const n = Math.abs(e.delta);
+    const first = mine === 1 ? 1 : 0;
+    return `${who} le ${e.delta > 0 ? 'sumó' : 'restó'} ${n} ${n === 1 ? 'punto' : 'puntos'} a ${side(e.team)}` +
+      ` · ${side(first)} ${e.score[first]} – ${side(1 - first)} ${e.score[1 - first]}`;
+  }
+
+  // Los puntos se pueden corregir a mano: para que nadie los toque sin que se note, a toda la mesa le aparece
+  // un aviso grande de quién y cuánto, y queda resaltado en el registro.
+  let scoreAlertTimer;
+  function showScoreAlert(e) {
+    if (!S || !e.delta) return;
+    const el = $('#scoreAlert');
+    const who = `<b style="color:${e.seat >= 0 ? SEAT_COLORS[e.seat] : 'inherit'}">${esc(e.name)}</b>`;
+    el.innerHTML = `⚠ ${scoreChange(e, who)}`;
+    el.hidden = false;
+    el.classList.remove('in');
+    el.getBoundingClientRect();
+    el.classList.add('in');
+    if (matchMedia(DRAWER_MQ).matches && !$('#side').classList.contains('open')) $('#sideBtn').classList.add('unread');
+    clearTimeout(scoreAlertTimer);
+    scoreAlertTimer = setTimeout(() => (el.hidden = true), 7000);
+  }
+  $('#scoreAlert').addEventListener('click', () => ($('#scoreAlert').hidden = true));
 
   // Resultado de la mano en una línea: "Envido +2 Nos (35) · Truco +2 Ellos".
   function resultLine(items) {
@@ -1057,8 +1084,6 @@
     if (c && c.seat === S.you.seat && c.last) send({ t: 'flip', id: c.id });
   }
 
-  // La mano sigue en juego si alguien tiene 2 cartas o más; casi todas se definen en dos bazas y queda una en la mano.
-  const handInProgress = () => S.handCounts.some((n) => n >= 2);
 
   // ---------- Arrastre (mesa y mano) ----------
 
@@ -1296,10 +1321,8 @@
 
   // ---------- Botones de la mesa ----------
 
-  $('#dealBtn').addEventListener('click', async () => {
+  $('#dealBtn').addEventListener('click', () => {
     if (needSeat()) return;
-    if (handInProgress() &&
-      !(await ask({ title: '¿Repartir de nuevo?', text: 'La mano todavía se está jugando. Se juntan todas las cartas y se reparte otra.', ok: 'Repartir' }))) return;
     send({ t: 'deal' });
   });
 
