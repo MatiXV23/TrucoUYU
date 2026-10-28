@@ -496,6 +496,7 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   z-index: 10;
   padding: 0 12px max(10px, env(safe-area-inset-bottom));
   --hand-w: clamp(62px, min(22vw, 11dvh), 104px);
+  --hand-pad: 18px;
   display: grid;
   gap: 8px;
 }
@@ -511,8 +512,54 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   justify-content: center;
   gap: 10px;
   min-height: calc(var(--hand-w) * 1.54);
-  padding-top: 18px;
+  padding-top: var(--hand-pad);
   touch-action: none;
+}
+/* Mano escondida: las cartas bajan y queda solo el borde de arriba, con el dorso. Pasando el mouse por
+   abajo (o tocando, en el celular) asoman hasta la mitad y se pueden jugar. La flechita las vuelve a mostrar. */
+#handWrap { position: relative; }
+#handToggle {
+  position: absolute;
+  right: -40px;
+  bottom: 0;
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+}
+#hand { transition: height 0.22s ease, min-height 0.22s ease; }
+#handWrap.tucked #hand {
+  --peek: calc(var(--hand-w) * 1.54 * 0.55 - 16px);
+  min-height: 0;
+  height: calc(var(--hand-pad) + 16px);
+  align-items: flex-start;
+  clip-path: inset(-600px -600px 0 -600px); /* corta solo abajo: lo que asoma pasa por encima de la mesa */
+}
+/* Asomar no cambia el alto de la barra (la mesa no se achica): las cartas suben por encima. */
+#handWrap.tucked.peek .hcard,
+#handWrap.tucked:has(.hcard.selected) .hcard { transform: translateY(calc(-1 * var(--peek))); }
+@media (hover: hover) {
+  #handWrap.tucked #hand:hover .hcard { transform: translateY(calc(-1 * var(--peek))); }
+  #handWrap.tucked #hand:hover .hcard:hover { transform: translateY(calc(-1 * var(--peek) - 6px)); }
+}
+#handWrap.tucked #hand .hcard.selected { transform: translateY(calc(-1 * var(--peek) - 16px)); }
+#handWrap.tucked .hcard::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: #8e1f1f;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(255, 215, 140, 0.4) 0 13%, transparent 14%),
+    repeating-linear-gradient(45deg, rgba(255, 230, 190, 0.17) 0 1.5px, transparent 1.5px 6px),
+    repeating-linear-gradient(-45deg, rgba(255, 230, 190, 0.17) 0 1.5px, transparent 1.5px 6px);
+  box-shadow: inset 0 0 0 2px #fbf6ea;
+  transition: opacity 0.18s;
+  pointer-events: none;
+}
+#handWrap.tucked.peek .hcard::after,
+#handWrap.tucked:has(.hcard.selected) .hcard::after { opacity: 0; }
+@media (hover: hover) {
+  #handWrap.tucked #hand:hover .hcard::after { opacity: 0; }
 }
 #hand .empty-hand { align-self: center; color: var(--muted); font-size: 13px; text-align: center; max-width: 260px; }
 .hcard {
@@ -776,7 +823,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
     --hand-w: clamp(54px, 19dvh, 84px);
   }
   #handBar { grid-template-columns: 1fr; justify-items: center; gap: 4px; }
-  #hand { padding-top: 14px; gap: 8px; }
+  #bottom { --hand-pad: 14px; }
+  #hand { gap: 8px; }
   .tools { order: 2; justify-content: center; }
   #handInfo { order: 3; justify-self: center; text-align: center; font-size: 12px; }
   .tools .btn, #calls .btn { padding: 5px 8px; font-size: 13px; }

@@ -54,6 +54,28 @@
     return v;
   }
 
+  // Las cartas que forman el envido (para mostrarlas): la muestra y la más alta de las otras, las dos del
+  // mismo palo, o la carta más alta.
+  function envidoCards(cards, m) {
+    const values = cards.map((c) => piezaValue(c, m));
+    const best = Math.max(0, ...values);
+    const highest = (list) => list.reduce((w, c) => (faceValue(c) > faceValue(w) ? c : w), list[0]);
+    if (best) {
+      const i = values.indexOf(best);
+      const top = highest(cards.filter((_, k) => k !== i));
+      return top && faceValue(top) > 0 ? [cards[i], top] : [cards[i]];
+    }
+    let pair = null;
+    let v = -1;
+    for (let i = 0; i < cards.length; i++) {
+      for (let j = i + 1; j < cards.length; j++) {
+        const s = faceValue(cards[i]) + faceValue(cards[j]);
+        if (cards[i].s === cards[j].s && s > v) [pair, v] = [[cards[i], cards[j]], s];
+      }
+    }
+    return pair || [highest(cards)];
+  }
+
   // Flor: tres del mismo palo, una muestra y dos del mismo palo, o dos muestras. Devuelve su valor o null.
   function flor(cards, m) {
     if (cards.length !== 3) return null;
@@ -94,5 +116,5 @@
     return null;
   }
 
-  return { PIEZAS, piezaRank, isPieza, piezaValue, power, envido, flor, tantos, handWinner };
+  return { PIEZAS, piezaRank, isPieza, piezaValue, power, envido, envidoCards, flor, tantos, handWinner };
 });

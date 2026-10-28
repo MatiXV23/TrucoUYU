@@ -94,16 +94,20 @@
           <button class="btn" id="dealBtn">Repartir</button>
           <span class="deal-info muted" id="dealInfo" hidden></span>
         </div>
-        <div id="hand" aria-label="Tu mano"></div>
+        <div id="handWrap">
+          <div id="hand" aria-label="Tu mano"></div>
+          <button class="btn icon" id="handToggle" hidden aria-label="Esconder las cartas" title="Esconder las cartas">▾</button>
+        </div>
         <div id="handInfo"></div>
       </div>
       <div id="pendingInfo" role="status" hidden></div>
       <nav id="calls" aria-label="Cantos">
         <button class="btn call" data-menu="envido">Envido ▴</button>
-        <button class="btn call" data-menu="flor">Flor ▴</button>
-        <button class="btn call hot" data-menu="truco">Truco ▴</button>
+        <button class="btn call" id="florBtn" data-menu="flor">Flor ▴</button>
+        <button class="btn call hot" id="trucoBtn" data-say="truco">Truco</button>
         <button class="btn call ok" data-say="quiero">Quiero</button>
         <button class="btn call no" data-say="noquiero">No quiero</button>
+        <button class="btn call ok" data-say="tiene" hidden>Tiene</button>
         <button class="btn call" data-menu="tantos">Tantos ▴</button>
         <button class="btn call" data-menu="senas" id="senasBtn">Señas ▴</button>
         <button class="btn call" data-menu="frases">Frases ▴</button>
@@ -140,12 +144,14 @@
       <div id="hierarchy"></div>
       <h3>Controles</h3>
       <ul class="controls">
-        <li><b>Jugar una carta:</b> cuando te toca, arrastrala desde tu mano a la mesa, o tocala y elegí <em>Jugar</em> / <em>Tapada</em>. Doble clic la juega boca arriba. Carta tirada no vuelve.</li>
+        <li><b>Jugar una carta:</b> cuando te toca, arrastrala desde tu mano a la mesa, o tocala y elegí <em>Jugar</em> / <em>Tapada</em>. Doble clic la juega boca arriba; tirarla tapada pide confirmación. Carta tirada no vuelve, y se tira una por vez.</li>
+        <li><b>Esconder la mano:</b> con la flechita ▾ al lado de tus cartas quedan boca abajo; pasando el mouse por abajo (o tocándolas, en el celular) asoman y se pueden jugar. La flechita ▴ las vuelve a mostrar.</li>
         <li><b>Turno:</b> el cartel del que tiene que tirar se ilumina. Si hay un canto sin responder, primero se responde.</li>
-        <li><b>Cartas en la mesa:</b> las de la baza en juego tienen el borde del color de su dueño, y cada uno puede acomodar solo las suyas. Las de bazas anteriores y la carta de muestra quedan quietas.</li>
+        <li><b>Cartas en la mesa:</b> las de la baza en juego tienen el borde del color de su dueño, y cada uno puede acomodar solo las suyas. Tu última carta tirada la podés seguir acomodando y dar vuelta (doble clic o clic derecho), aunque sea de la baza anterior; lo que vale en la baza no cambia. Las demás de bazas anteriores y la carta de muestra quedan quietas.</li>
         <li><b>Bazas:</b> 👑 1era marca al equipo que ganó la primera. Si una baza es parda, gana quien gane la próxima.</li>
-        <li><b>Repartir:</b> se puede recién con la mesa completa. Mezcla, da 3 cartas a cada uno empezando por la mano y da vuelta la muestra. El mazo pasa a la derecha solo.</li>
-        <li><b>Cantos:</b> los botones de abajo muestran un globo sobre tu lugar y quedan en el registro. Solo aparece lo que se puede cantar en ese momento: el envido en la primera, una sola vez y antes de que se cante el truco; la flor si la tenés; los tantos (los tuyos, los calcula la mesa) recién cuando quieren el envido; la contraflor para contestar una flor, y el retruco y el vale cuatro en orden, por el equipo que quiso el anterior.</li>
+        <li><b>Repartir:</b> se puede recién con la mesa completa y cuando terminó la mano. Mezcla, da 3 cartas a cada uno empezando por la mano y da vuelta la muestra. El mazo pasa a la derecha solo.</li>
+        <li><b>Cantos:</b> los botones de abajo muestran un globo sobre tu lugar y quedan en el registro. Solo aparece lo que se puede cantar en ese momento: el envido en la primera, una sola vez y antes de que se cante el truco; la flor si la tenés; los tantos (los tuyos, los calcula la mesa) recién cuando quieren el envido; y el retruco y el vale cuatro en orden, por el equipo que quiso el anterior.</li>
+        <li><b>Flor:</b> si la tenés, el botón «Flor» la canta. A una flor del rival contesta cada uno del otro equipo: «Tiene» para cederla o, si también tiene flor, flor (se comparan y la más alta se lleva 3), contraflor (6; 4 en la pico) o contraflor al resto (lo que le falta al que va ganando; 6 en la pico), y esas se quieren o no. No querida, el que la cantó se lleva lo anterior.</li>
         <li><b>Fin de la mano:</b> termina cuando alguien gana el truco, cuando no quieren el truco o cuando se va al mazo todo un equipo. Las cartas se juntan solas.</li>
         <li><b>Señas:</b> solo las ven tus compañeros.</li>
         <li><b>Rondas pico (3 contra 3):</b> mientras ningún equipo está en las buenas se alternan una mano redonda y una pico. En la pico cada uno juega mano a mano contra el que tiene enfrente (las parejas son siempre las mismas), de a una pareja por vez: primero la de la mano y después siguiendo la ronda (⚔ 1, 2 y 3). Los que esperan ven sus cartas recién cuando les toca. En los dos primeros mano a mano las muestras van tapadas (solo las ve el rival); las demás cartas se juegan a la vista. Cuando un mano a mano se define, pasa sola la siguiente pareja.</li>

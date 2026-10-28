@@ -7,7 +7,7 @@
   const NAMES = ['Ana', 'Beto', 'Caro', 'Dani', 'Eli', 'Fede'];
   const GRID_ORDER = [0, 2, 4, 1, 3, 5]; // arriba un equipo, abajo el otro
   const SUIT = { o: 'oro', c: 'copa', e: 'espada', b: 'basto' };
-  const MENU_OF = { envido: 'envido', real: 'envido', falta: 'envido', truco: 'truco', retruco: 'truco', vale4: 'truco', flor: 'flor', buenas: 'tantos' };
+  const MENU_OF = { envido: 'envido', real: 'envido', falta: 'envido', flor: 'flor', buenas: 'tantos' };
   const CHAT_WIN = ['¡Vamos arriba!', '¡Esa es la que va!', 'Buena, compañero', 'Así se juega'];
   const { power, isPieza, piezaRank } = window.TrucoRules;
   // Mismo orden que el menú «Frases» de la mesa.
@@ -43,7 +43,7 @@
   const handOf = (p) => st(p).cards.filter((c) => c.zone === 'hand' && c.s);
 
   function say(p, key) {
-    if (MENU_OF[key]) {
+    if (MENU_OF[key] && !$in(p, `#calls [data-say="${key}"]`)) {
       click(p, `#calls [data-menu="${MENU_OF[key]}"]`);
       click(p, `#menu [data-say="${key}"]`);
     } else {

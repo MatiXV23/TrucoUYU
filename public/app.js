@@ -15,8 +15,7 @@
   const DRAWER_MQ = '(max-width: 900px), (max-height: 520px) and (orientation: landscape)';
   const MENUS = {
     envido: [['envido', 'Envido'], ['real', 'Real envido'], ['falta', 'Falta envido']],
-    flor: [['flor', 'Flor'], ['contraflor', 'Contraflor'], ['alresto', 'Contraflor al resto'], ['achico', 'Con flor me achico']],
-    truco: [['truco', 'Truco'], ['retruco', 'Quiero retruco'], ['vale4', 'Quiero vale cuatro']],
+    flor: [['flor', 'Flor'], ['contraflor', 'Contraflor'], ['alresto', 'Contraflor al resto']],
     tantos: [['tantos', 'Tengo'], ['buenas', 'Son buenas']], // "Tengo" lleva tus tantos, que calcula la mesa
   };
   // [gesto, descripción del gesto, qué significa]
@@ -34,6 +33,8 @@
     uno: ['😛', false, '1'],
     nada: ['😑', false, 'No tengo nada'],
   };
+  // El truco va en orden y en cada momento hay uno solo para cantar: el botón canta ese directamente.
+  const TRUCO_STEPS = [['truco', 'Truco'], ['retruco', 'Retruco'], ['vale4', 'Vale cuatro']];
   const senaFace = ([emoji, mirrored]) => `<span class="emo${mirrored ? ' mirror' : ''}">${emoji}</span>`;
   const FRASES = ['Sí', 'No', 'Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
     'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?'];
@@ -60,6 +61,7 @@
   const prefs = {
     sound: demoPid ? params.get('sonido') === '1' : sget('localStorage', 'truco.sound') !== '0',
     helper: sget('localStorage', 'truco.helper') !== '0',
+    tucked: sget('localStorage', 'truco.tucked') === '1',
   };
   let pendingCreate = 0;
 
@@ -305,6 +307,12 @@
     renderScore();
     renderTopbar();
     if (tipFor && !tipFor.isConnected) hideTip();
+    else if (tipFor && tipFor.classList.contains('tcard')) {
+      // Si la carta del cartel se dio vuelta, el cartel se actualiza.
+      const c = cardById(tipFor.dataset.id);
+      if (c && c.s) $('#cardTip').innerHTML = `<b>${cardLabel(c)}</b>${c.up ? '' : ' · tapada'}`;
+      else hideTip();
+    }
   }
 
   function renderSeats() {
@@ -380,7 +388,7 @@
         el.classList.toggle('peek', !!c.s && !c.up);
       }
       // Solo las cartas de la baza en juego llevan el color del dueño y se pueden acomodar.
-      el.classList.toggle('mine', seated() && c.seat === S.you.seat && !c.past);
+      el.classList.toggle('mine', canMove(c));
       if (c.seat >= 0) el.style.setProperty('--owner', SEAT_COLORS[c.seat]);
       el.classList.toggle('owned', c.seat >= 0 && !c.past);
       el.style.zIndex = 10 + order.indexOf(c);
@@ -499,7 +507,8 @@
   $('#hand').addEventListener('pointerover', (e) => {
     const el = e.target.closest('.hcard');
     const c = el && cardById(el.dataset.id);
-    if (e.pointerType === 'touch' || drag || !c || !c.s || tipFor === el) return;
+    // Con la mano escondida no: las cartas que asoman ya se ven.
+    if (e.pointerType === 'touch' || drag || !c || !c.s || tipFor === el || prefs.tucked) return;
     showTip(el, `<b>${cardLabel(c)}</b>`);
   });
 
@@ -509,7 +518,11 @@
     const nd = S.nextDealer;
     const dealerSeat = nd >= 0 ? S.seats[nd] : null;
     const missing = S.seats.filter((s) => !s).length;
-    const canDeal = seated() && !missing && (!dealerSeat || !dealerSeat.connected || nd === S.you.seat);
+    // Tampoco mientras se juega la mano, salvo que se haya desconectado alguien que la está jugando.
+    const games = Object.values(S.games || {});
+    const open = games.some((g) => !g.decided);
+    const stuck = games.some((g) => g.seats.some((x) => !S.seats[x] || !S.seats[x].connected));
+    const canDeal = seated() && !missing && (!open || stuck) && (!dealerSeat || !dealerSeat.connected || nd === S.you.seat);
     const waitMsg = missing ? (missing === 1 ? 'Falta 1 jugador' : `Faltan ${missing} jugadores`) : dealerSeat ? `Reparte ${dealerSeat.name}` : '';
     return { canDeal, dealerSeat, waitMsg };
   }
@@ -550,6 +563,8 @@
       if (el.children[i] !== n) el.insertBefore(n, el.children[i] || null);
     });
     for (const n of existing.values()) n.remove();
+    $('#handToggle').hidden = !hand.length;
+    $('#handWrap').classList.toggle('tucked', prefs.tucked && hand.length > 0);
     if (!hand.length) {
       const { canDeal, waitMsg } = dealTurn();
       let msg = !seated() ? 'Tocá un lugar libre para sentarte' : canDeal ? 'Tocá «Repartir»' : esc(waitMsg);
@@ -653,12 +668,33 @@
     // En la pico, los que esperan su mano a mano no cantan (las señas sí).
     $$('#calls .btn').forEach((b) => !['senas', 'frases'].includes(b.dataset.menu) && waiting && (b.disabled = true));
     // Envido, flor, truco, tantos y mazo aparecen solo cuando hay algo que se pueda cantar.
-    for (const key of Object.keys(MENUS)) $(`[data-menu="${key}"]`).hidden = !MENUS[key].some(([k]) => canSay(k));
+    for (const key of ['envido', 'tantos']) $(`[data-menu="${key}"]`).hidden = !MENUS[key].some(([k]) => canSay(k));
+    // Flor: con una sola opción (cantarla, o subir a contraflor al resto) el botón la canta directo;
+    // para contestar una flor con varias opciones abre el menú.
+    const flor = MENUS.flor.filter(([k]) => canSay(k));
+    const fb = $('#florBtn');
+    fb.hidden = !flor.length;
+    if (flor.length === 1) {
+      delete fb.dataset.menu;
+      fb.dataset.say = flor[0][0];
+      fb.textContent = flor[0][1];
+    } else {
+      delete fb.dataset.say;
+      fb.dataset.menu = 'flor';
+      fb.textContent = 'Flor ▴';
+    }
     $('[data-say="mazo"]').hidden = !canSay('mazo');
+    const truco = TRUCO_STEPS.find(([k]) => canSay(k));
+    $('#trucoBtn').hidden = !truco;
+    if (truco) {
+      $('#trucoBtn').dataset.say = truco[0];
+      $('#trucoBtn').textContent = truco[1];
+    }
     const open = $('#menu').dataset.key;
     if (open && MENUS[open]) {
-      if (!MENUS[open].some(([k]) => canSay(k))) closeMenu();
-      else openMenu($(`[data-menu="${open}"]`), open, true);
+      const btn = $(`[data-menu="${open}"]`);
+      if (!btn || btn.hidden) closeMenu();
+      else openMenu(btn, open, true);
     }
     $('#senasBtn').hidden = S.mode === 2;
 
@@ -668,16 +704,16 @@
     $('#dealInfo').textContent = waitMsg;
 
     // Quiero / No quiero solo aparecen si el rival cantó algo que todavía no se respondió
-    // (en una pico, solo dentro de tu mano a mano).
+    // (en una pico, solo dentro de tu mano a mano). A la flor se le contesta «Tiene», cada uno del otro equipo.
     const pending = myPending();
-    const toAnswer = on ? pending.find((c) => c.team !== teamOf(S.you.seat)) : null;
-    $$('[data-say="quiero"], [data-say="noquiero"]').forEach((b) => (b.hidden = !toAnswer));
+    const toAnswer = on ? pending.find((c) => c.team !== teamOf(S.you.seat) && (c.key !== 'flor' || c.waiting.includes(S.you.seat))) : null;
+    for (const key of ['quiero', 'noquiero', 'tiene']) $(`#calls [data-say="${key}"]`).hidden = !canSay(key);
     const shown = toAnswer || pending[0];
     const info = $('#pendingInfo');
     info.classList.toggle('mine', !!toAnswer);
     if (shown) {
       info.textContent = toAnswer
-        ? `${seatName(shown.seat)} cantó ${shown.text} — ¿querés?`
+        ? `${seatName(shown.seat)} cantó ${shown.text} — ${shown.key === 'flor' ? '¿tiene?' : '¿querés?'}`
         : `Esperando respuesta: ${shown.text}`;
     } else {
       const parda = pardaNote();
@@ -899,17 +935,50 @@
     send({ t: 'say', key });
   }
 
-  function playCard(id, up, pos) {
-    if (waitingTurn()) return toast(`Esperá tu turno: ahora juegan ${pairNames(activePair())}.`);
-    if (myPending().length) return toast('Primero hay que responder el canto.');
-    if (!myTurn()) {
-      const turn = (S.games && S.games[myScope()] || {}).turn;
-      return toast(turn >= 0 ? `Le toca a ${seatName(turn)}.` : 'Ahora no se puede tirar.');
+  function playError() {
+    if (waitingTurn()) return `Esperá tu turno: ahora juegan ${pairNames(activePair())}.`;
+    if (myPending().length) return 'Primero hay que responder el canto.';
+    if (myTurn()) return null;
+    const turn = (S.games && S.games[myScope()] || {}).turn;
+    return turn >= 0 ? `Le toca a ${seatName(turn)}.` : 'Ahora no se puede tirar.';
+  }
+
+  async function playCard(id, up, pos) {
+    if (playError()) return toast(playError());
+    const c = cardById(id);
+    const forced = !!c && mustHide(c);
+    // Tirar tapada a propósito pide confirmación: la carta no vale para la baza.
+    if (!up && !forced) {
+      const ok = await ask({ title: '¿Tirarla tapada?', text: 'Va boca abajo y no vale para ganar la baza.', ok: 'Tirar tapada' });
+      if (!ok) return;
+      if (playError()) return toast(playError());
     }
     selected = null;
-    const c = cardById(id);
-    if (up && c && mustHide(c)) toast('En la pico, las muestras van tapadas.');
-    send({ t: 'play', id, up: up && !(c && mustHide(c)), ...pos });
+    if (up && forced) toast('En la pico, las muestras van tapadas.');
+    send({ t: 'play', id, up: up && !forced, ...pos });
+    $('#handWrap').classList.remove('peek');
+  }
+
+  // ---------- Mano escondida ----------
+
+  function setTucked(on) {
+    prefs.tucked = on;
+    sset('localStorage', 'truco.tucked', on ? '1' : '0');
+    const b = $('#handToggle');
+    const label = on ? 'Mostrar las cartas' : 'Esconder las cartas';
+    b.textContent = on ? '▴' : '▾';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    $('#handWrap').classList.remove('peek');
+    if (S) renderHand();
+  }
+  $('#handToggle').addEventListener('click', () => setTucked(!prefs.tucked));
+  setTucked(prefs.tucked);
+
+  // Tu última carta tirada se puede acomodar y dar vuelta, aunque sea de la baza anterior.
+  const canMove = (c) => !!c && seated() && c.seat === S.you.seat && (!c.past || c.last);
+  function tryFlip(c) {
+    if (c && c.seat === S.you.seat && c.last) send({ t: 'flip', id: c.id });
   }
 
   // La mano sigue en juego si alguien tiene 2 cartas o más; casi todas se definen en dos bazas y queda una en la mano.
@@ -930,7 +999,7 @@
     const el = e.target.closest('.tcard');
     if (!el || e.button !== 0 || !seated()) return;
     const c = cardById(el.dataset.id);
-    if (!c || c.seat !== S.you.seat || c.past) return;
+    if (!canMove(c)) return;
     e.preventDefault();
     const w = clientToWorld(e.clientX, e.clientY);
     drag = { kind: 'table', id: c.id, el, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: w.x - c.x, oy: w.y - c.y, moved: false, last: 0 };
@@ -939,6 +1008,13 @@
   $('#hand').addEventListener('pointerdown', (e) => {
     const el = e.target.closest('.hcard');
     if (!el || e.button !== 0 || e.target.closest('button')) return;
+    // Con la mano escondida, en el celular el primer toque solo la hace asomar.
+    const wrap = $('#handWrap');
+    if (wrap.classList.contains('tucked') && !wrap.classList.contains('peek') && e.pointerType !== 'mouse') {
+      e.preventDefault();
+      wrap.classList.add('peek');
+      return;
+    }
     e.preventDefault();
     drag = { kind: 'hand', id: el.dataset.id, el, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
   });
@@ -992,6 +1068,12 @@
       const c = cardById(d.id);
       if (!c) return;
       if (d.moved) send({ t: 'drop', id: d.id, x: c.x, y: c.y });
+      else if (!cancelled && now - (lastTap.get(d.id) || 0) < 350) {
+        lastTap.delete(d.id);
+        tryFlip(c);
+      } else if (!cancelled) {
+        lastTap.set(d.id, now);
+      }
       return;
     }
     ghost.hidden = true;
@@ -1025,7 +1107,13 @@
   }
 
   // Clic derecho en la mano: jugar tapada (en táctil se ignora el toque largo).
-  $('#cards').addEventListener('contextmenu', (e) => e.target.closest('.tcard') && e.preventDefault());
+  // Clic derecho (o doble clic) en tu última carta de la mesa: darla vuelta.
+  $('#cards').addEventListener('contextmenu', (e) => {
+    const el = e.target.closest('.tcard');
+    if (!el) return;
+    e.preventDefault();
+    if (lastPointerType !== 'touch') tryFlip(cardById(el.dataset.id));
+  });
   $('#hand').addEventListener('contextmenu', (e) => {
     const el = e.target.closest('.hcard');
     if (!el) return;
@@ -1108,6 +1196,14 @@
 
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('#menu, [data-menu]')) closeMenu();
+    // Con la mano escondida, tocar afuera la vuelve a bajar (y suelta la carta elegida).
+    if (!e.target.closest('#handWrap, dialog')) {
+      $('#handWrap').classList.remove('peek');
+      if (prefs.tucked && selected && S) {
+        selected = null;
+        renderHand();
+      }
+    }
     // En celular, tocar fuera del cajón del tanteador lo cierra.
     if (!e.target.closest('#side, #sideBtn, dialog')) $('#side').classList.remove('open');
   });
