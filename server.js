@@ -219,8 +219,8 @@ function answerable(room, seat) {
   return null;
 }
 
-// Una flor cantada espera que cada jugador del otro equipo que todavía no tiró en la primera conteste: "tiene" (se la cede) o, si también
-// tiene flor, flor, contraflor o contraflor al resto. Devuelve esa flor si a este jugador le falta contestar.
+// Una flor cantada espera que cada jugador del otro equipo que todavía no tiró en la primera (ni cantó
+// envido) conteste: "tiene" (se la cede) o, si también tiene flor, flor, contraflor o contraflor al resto. Devuelve esa flor si a este jugador le falta contestar.
 function florToAnswer(room, seat) {
   const call = pendingFor(room, seat).envido;
   return call && call.key === 'flor' && call.waiting.includes(seat) ? call : null;
@@ -246,7 +246,7 @@ function teamNames(room, team) {
 // el tanteador se puede seguir corrigiendo a mano.
 
 function newGame(seats, mano) {
-  return { seats, mano, plays: {}, trickCards: [[], [], []], tricks: [], lead: mano, level: 1, raiser: null, envido: null, declare: null, flores: [], ceded: [], florChain: [], contra: null, florRejected: null, declared: [], folded: [], rejected: null, result: null };
+  return { seats, mano, plays: {}, trickCards: [[], [], []], tricks: [], lead: mano, level: 1, raiser: null, envido: null, declare: null, flores: [], ceded: [], florChain: [], contra: null, florRejected: null, declared: [], folded: [], sangEnvido: [], rejected: null, result: null };
 }
 
 const gameOf = (room, seat) => room.games && room.games[scopeOf(room, seat)];
@@ -402,6 +402,7 @@ function callError(room, seat, key) {
     if (g.contra || g.florRejected) return 'La flor ya se jugó.';
     if (g.tricks.length) return 'La flor se canta en la primera.';
     if (g.plays[seat]) return 'La flor se canta antes de tirar la primera carta.';
+    if (g.sangEnvido.includes(seat)) return 'Cantaste envido: la flor se cantaba en su lugar.';
     if (g.envido && g.envido.status !== 'pending') return 'El envido ya se jugó.';
     // En tu turno, para contestar una flor, o mientras hay un envido sin contestar (de cualquier equipo):
     // la flor lo anula.
@@ -417,6 +418,7 @@ function callError(room, seat, key) {
     if (g.contra || g.florRejected) return 'La contraflor ya se jugó.';
     // Contestar con contraflor es cantar la flor propia: si ya tiró en la primera sin cantarla, la perdió.
     if (!g.flores.includes(seat) && g.plays[seat]) return 'La flor se canta antes de tirar la primera carta.';
+    if (!g.flores.includes(seat) && g.sangEnvido.includes(seat)) return 'Cantaste envido: la flor se cantaba en su lugar.';
     const call = pending.envido;
     if (call && call.team === team) return 'Esperá la respuesta.';
     if (key === 'contraflor' && call && call.key !== 'flor') return 'Ya cantaron contraflor.';
@@ -1013,6 +1015,7 @@ function onMessage(ws, raw) {
           pending.truco = null; // si había un truco sin contestar, el envido lo interrumpe: hay que volver a cantarlo
           g.envido = g.envido || { chain: [], status: 'pending' };
           g.envido.chain.push({ key: msg.key, team });
+          g.sangEnvido.push(p.seat);
         } else if (msg.key === 'contraflor' || msg.key === 'alresto') {
           g.florChain.push(msg.key);
           if (!g.flores.includes(p.seat)) g.flores.push(p.seat); // contestar con contraflor es cantar la flor propia
@@ -1023,10 +1026,10 @@ function onMessage(ws, raw) {
           pending.envido = null; // contestar flor con flor: se comparan y no hace falta que contesten los demás
         } else if (!pending.envido || pending.envido.key !== 'flor') {
           // La flor anula el envido, y ahora todo el otro equipo tiene que contestarla.
-          // La contestan solo los que todavía no tiraron en la primera: los que ya tiraron tuvieron su
-          // momento de cantar flor. Si no queda nadie, la flor queda cantada sin respuesta.
+          // La contestan solo los que todavía no tiraron en la primera ni cantaron envido: tuvieron su momento
+          // de cantar flor (con flor, se canta en lugar del envido). Si no queda nadie, queda sin respuesta.
           g.envido = null;
-          const waiting = g.seats.filter((x) => x % 2 !== team && !g.folded.includes(x) && !g.plays[x]);
+          const waiting = g.seats.filter((x) => x % 2 !== team && !g.folded.includes(x) && !g.plays[x] && !g.sangEnvido.includes(x));
           pending.envido = waiting.length ? { key: 'flor', seat: p.seat, team, text, waiting } : null;
         }
       } else if (msg.key === 'tiene') {
