@@ -870,7 +870,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
     z-index: 800;
     transform: translateX(105%);
     background: #1c150f;
-    /* En la app instalada la barra de estado del teléfono queda encima de la página. */
+    /* Si la barra de estado del teléfono queda encima de la página, se le deja su lugar. */
     padding-top: max(12px, env(safe-area-inset-top));
     padding-bottom: max(12px, env(safe-area-inset-bottom));
     transition: transform 0.25s ease;
