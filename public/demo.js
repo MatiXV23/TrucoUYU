@@ -7,7 +7,7 @@
   const NAMES = ['Ana', 'Beto', 'Caro', 'Dani', 'Eli', 'Fede'];
   const GRID_ORDER = [0, 2, 4, 1, 3, 5]; // arriba un equipo, abajo el otro
   const SUIT = { o: 'oro', c: 'copa', e: 'espada', b: 'basto' };
-  const MENU_OF = { envido: 'envido', real: 'envido', falta: 'envido', flor: 'flor', buenas: 'tantos' };
+  const MENU_OF = { envido: 'envido', real: 'envido', falta: 'envido', flor: 'flor' };
   const CHAT_WIN = ['¡Vamos arriba!', '¡Esa es la que va!', 'Buena, compañero', 'Así se juega'];
   const { power, isPieza, piezaRank } = window.TrucoRules;
   // Mismo orden que el menú «Frases» de la mesa.
@@ -51,10 +51,16 @@
     }
   }
 
-  // "Tengo N" lleva los tantos que calcula la mesa.
-  function singTantos(p) {
-    click(p, '#calls [data-menu="tantos"]');
-    click(p, '#menu [data-say="tantos"]');
+  // Habla el que le toca: "Tengo N" (los calcula la mesa) si los pasa, "Son buenas" si no.
+  function singTantos(g) {
+    const d = (st(players[0]).games[g.scope] || {}).declare;
+    if (!d) return;
+    const p = players[d.speaker];
+    const v = api(p).state().myTantos;
+    const pasa = click(p, '#calls [data-say="tantos"]:not([hidden])');
+    if (!pasa) click(p, '#calls [data-say="buenas"]:not([hidden])');
+    highlight(d.speaker);
+    narrate(pasa ? `${name(d.speaker)}: tengo ${v}.` : `${name(d.speaker)}: son buenas.`);
   }
 
   function chat(p, text) {
@@ -201,15 +207,8 @@
       narrate(`${name(resp)}: ${quiere ? '¡quiero!' : 'no quiero.'}`);
     });
     if (!quiere) return;
-    // Cada uno canta sus tantos, empezando por la mano.
-    for (const x of orderFrom(g, g.mano)) {
-      queue.push(() => {
-        const v = api(players[x]).state().myTantos;
-        singTantos(players[x]);
-        highlight(x);
-        narrate(`${name(x)}: tengo ${v}.`);
-      });
-    }
+    // Los tantos se dicen desde la mano; habla solo el equipo que va perdiendo.
+    for (let i = 0; i < g.seats.length; i++) queue.push(() => singTantos(g));
   }
 
   function truco(g, lead) {

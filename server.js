@@ -233,7 +233,7 @@ function teamNames(room, team) {
 // el tanteador se puede seguir corrigiendo a mano.
 
 function newGame(seats, mano) {
-  return { seats, mano, plays: {}, trickCards: [[], [], []], tricks: [], lead: mano, level: 1, raiser: null, envido: null, flores: [], ceded: [], florChain: [], contra: null, florRejected: null, declared: [], folded: [], rejected: null, result: null };
+  return { seats, mano, plays: {}, trickCards: [[], [], []], tricks: [], lead: mano, level: 1, raiser: null, envido: null, declare: null, flores: [], ceded: [], florChain: [], contra: null, florRejected: null, declared: [], folded: [], rejected: null, result: null };
 }
 
 const gameOf = (room, seat) => room.games && room.games[scopeOf(room, seat)];
@@ -283,11 +283,40 @@ function lastPlayed(room) {
 }
 const movable = (room, c) => inPlay(room).has(c.id) || lastPlayed(room).has(c.id);
 
+// ---------- Los tantos del envido ----------
+// Querido el envido, se dicen los tantos en orden empezando por la mano. Habla solo el equipo que va
+// perdiendo: el primero de ese equipo que todavía no habló. Si los pasa dice el número; si no, "son buenas".
+// Los que se saltearon porque su equipo iba ganando hablan después si los pasan. Así no se muestra de más.
+
+function speakerOf(g) {
+  const d = g.declare;
+  if (!d || d.done) return -1;
+  if (!d.best) return d.order[0];
+  const losing = 1 - (d.best.seat % 2);
+  const next = d.order.find((x) => x % 2 === losing && !(x in d.spoken));
+  return next === undefined ? -1 : next;
+}
+const declaring = (g) => speakerOf(g) >= 0;
+// Pasar los tantos: más, o los mismos estando más cerca de la mano.
+const beats = (d, seat, value) => !d.best || value > d.best.value || (value === d.best.value && d.order.indexOf(seat) < d.order.indexOf(d.best.seat));
+
+function startDeclare(g) {
+  g.declare = { order: g.seats.filter((x) => !g.folded.includes(x)), spoken: {}, best: null, done: false };
+}
+
+function declareStep(g, seat, value) {
+  const d = g.declare;
+  d.spoken[seat] = value;
+  if (value !== null) d.best = { seat, value };
+  if (speakerOf(g) < 0) d.done = true;
+}
+
 function playError(room, seat) {
   const g = gameOf(room, seat);
   if (!inGame(g, seat)) return 'No estás jugando esta mano.';
   const pending = pendingFor(room, seat);
   if (pending.envido || pending.truco) return 'Primero hay que responder el canto.';
+  if (declaring(g)) return 'Primero se dicen los tantos.';
   const turn = turnOf(room, g);
   return turn === seat ? null : `Le toca a ${seatName(room, turn)}.`;
 }
@@ -313,8 +342,14 @@ function callError(room, seat, key) {
   if (key === 'quiero' || key === 'noquiero') return answerable(room, seat) ? null : 'No hay ningún canto para responder.';
   if (!inGame(g, seat)) return 'No estás jugando esta mano.';
   // Los tantos se cantan recién cuando los piden: envido querido (o contraflor querida, los que tienen flor).
+  if ((key === 'tantos' || key === 'buenas') && g.declare && !g.declare.done) {
+    if (speakerOf(g) !== seat) return 'No te toca decir los tantos.';
+    if (key === 'buenas' && !g.declare.best) return 'La mano dice sus tantos primero.';
+    if (key === 'tantos' && !beats(g.declare, seat, declareValue(room, seat))) return 'No los pasás: son buenas.';
+    return null;
+  }
   if (key === 'tantos' || key === 'buenas') {
-    if (declareValue(room, seat) === null) return 'Los tantos se cantan cuando quieren el envido.';
+    if (!g.contra || declareValue(room, seat) === null) return 'Los tantos se cantan cuando quieren el envido.';
     if (g.declared.includes(seat)) return 'Ya cantaste tus tantos.';
     if (key === 'buenas' && !g.declared.some((x) => x % 2 !== team)) return 'Todavía no cantaron tantos del otro equipo.';
     return null;
@@ -326,6 +361,8 @@ function callError(room, seat, key) {
     if (g.envido && g.envido.status !== 'pending') return 'El envido ya se jugó.';
     if (g.tricks.length) return 'El envido se canta en la primera.';
     if (g.level > 1 || pending.truco) return 'Con el truco cantado ya no hay envido.';
+    // Se canta en tu turno; revirar se puede siempre que te lo canten.
+    if (!pending.envido && turnOf(room, g) !== seat) return 'El envido se canta en tu turno.';
     if (pending.envido) {
       if (pending.envido.team === team) return 'Esperá la respuesta.';
       const keys = g.envido.chain.map((c) => c.key);
@@ -345,6 +382,9 @@ function callError(room, seat, key) {
     if (g.contra || g.florRejected) return 'La flor ya se jugó.';
     if (g.tricks.length) return 'La flor se canta en la primera.';
     if (g.envido && g.envido.status !== 'pending') return 'El envido ya se jugó.';
+    // En tu turno, o para contestar (una flor, o el envido que te cantaron).
+    const answering = florToAnswer(room, seat) || (pending.envido && pending.envido.team !== team);
+    if (!answering && turnOf(room, g) !== seat) return 'La flor se canta en tu turno.';
     return null;
   }
   if (key === 'tiene') return florToAnswer(room, seat) ? null : 'No hay ninguna flor para contestar.';
@@ -357,9 +397,12 @@ function callError(room, seat, key) {
     if (call && call.team === team) return 'Esperá la respuesta.';
     if (key === 'contraflor' && call && call.key !== 'flor') return 'Ya cantaron contraflor.';
     if (key === 'alresto' && call && call.key === 'alresto') return 'Ya cantaron contraflor al resto.';
+    if (!(call && call.team !== team) && turnOf(room, g) !== seat) return 'La contraflor se canta en tu turno.';
     return null;
   }
   if (TRUCO_POINTS[key]) {
+    // Con el envido (o la flor) sin definir, el truco espera.
+    if (pending.envido || declaring(g)) return 'Primero se define el envido.';
     const n = TRUCO_POINTS[key];
     const call = pending.truco;
     if (call) {
@@ -477,7 +520,7 @@ function endRound(room) {
       const name = keys.includes('falta') ? ENVIDO_NAMES.falta : keys.includes('real') ? ENVIDO_NAMES.real : ENVIDO_NAMES.envido;
       if (g.envido.status === 'quiero') {
         const tantosOf = (x) => rules.envido(room.dealt[x] || [], m);
-        const w = winnerBy(tantosOf);
+        const w = g.declare && g.declare.done && g.declare.best ? g.declare.best.seat : winnerBy(tantosOf);
         credit(w % 2, envidoPoints(room, keys), name, tantosOf(w));
         show.push(...rules.envidoCards(room.dealt[w], m).map((c) => ({ ...c, seat: w })));
       } else {
@@ -642,6 +685,7 @@ function viewFor(room, me) {
     games: Object.fromEntries(Object.entries(room.games || {}).map(([k, g]) => [k, {
       seats: g.seats, tricks: g.tricks, lead: g.lead, decided: !!g.result, played: g.trickCards[Math.min(g.tricks.length, 2)].map((c) => c.seat),
       turn: turnOf(room, g),
+      declare: declaring(g) ? { speaker: speakerOf(g), best: g.declare.best } : null,
     }])),
     myTantos: mySeat >= 0 ? declareValue(room, mySeat) : null,
     can: mySeat >= 0 && room.games && !waiting(room, mySeat) ? Object.keys(CALLS).filter((k) => !callError(room, mySeat, k)) : [],
@@ -857,6 +901,7 @@ function onMessage(ws, raw) {
           else g.florRejected = { team: call.team, key: call.key, prev: g.florChain[g.florChain.length - 2] || 'flor' };
         } else if (g && g.envido) {
           g.envido.status = yes ? 'quiero' : 'noquiero';
+          if (yes && !g.flores.length) startDeclare(g);
         }
       } else if (PENDING[msg.key]) {
         pending[PENDING[msg.key]] = { key: msg.key, seat: p.seat, team, text };
@@ -883,6 +928,7 @@ function onMessage(ws, raw) {
         if (!call.waiting.length) pending.envido = null;
       } else if (msg.key === 'tantos' || msg.key === 'buenas') {
         g.declared.push(p.seat);
+        if (g.declare && !g.declare.done) declareStep(g, p.seat, msg.key === 'tantos' ? declareValue(room, p.seat) : null);
       }
       if (msg.key === 'mazo') {
         for (const c of room.cards) {
@@ -901,6 +947,10 @@ function onMessage(ws, raw) {
       // Al mazo: si se fue todo el equipo (o el jugador, en la pico), la mano es del otro.
       if (msg.key === 'mazo') {
         g.folded.push(p.seat);
+        if (g.declare && !g.declare.done && !(p.seat in g.declare.spoken)) {
+          g.declare.order = g.declare.order.filter((x) => x !== p.seat);
+          if (speakerOf(g) < 0) g.declare.done = true;
+        }
         // El que se va al mazo ya no contesta la flor.
         const fl = florToAnswer(room, p.seat);
         if (fl) {

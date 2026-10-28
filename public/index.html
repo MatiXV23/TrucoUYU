@@ -108,7 +108,8 @@
         <button class="btn call ok" data-say="quiero">Quiero</button>
         <button class="btn call no" data-say="noquiero">No quiero</button>
         <button class="btn call ok" data-say="tiene" hidden>Tiene</button>
-        <button class="btn call" data-menu="tantos">Tantos ▴</button>
+        <button class="btn call ok" id="tantosBtn" data-say="tantos" hidden>Tengo</button>
+        <button class="btn call" data-say="buenas" hidden>Son buenas</button>
         <button class="btn call" data-menu="senas" id="senasBtn">Señas ▴</button>
         <button class="btn call" data-menu="frases">Frases ▴</button>
         <button class="btn call ghost" data-say="mazo">Al mazo</button>
@@ -150,7 +151,8 @@
         <li><b>Cartas en la mesa:</b> las de la baza en juego tienen el borde del color de su dueño, y cada uno puede acomodar solo las suyas. Tu última carta tirada la podés seguir acomodando y dar vuelta (doble clic o clic derecho), aunque sea de la baza anterior; lo que vale en la baza no cambia. Las demás de bazas anteriores y la carta de muestra quedan quietas.</li>
         <li><b>Bazas:</b> 👑 1era marca al equipo que ganó la primera. Si una baza es parda, gana quien gane la próxima.</li>
         <li><b>Repartir:</b> se puede recién con la mesa completa y cuando terminó la mano. Mezcla, da 3 cartas a cada uno empezando por la mano y da vuelta la muestra. El mazo pasa a la derecha solo.</li>
-        <li><b>Cantos:</b> los botones de abajo muestran un globo sobre tu lugar y quedan en el registro. Solo aparece lo que se puede cantar en ese momento: el envido en la primera, una sola vez y antes de que se cante el truco; la flor si la tenés; los tantos (los tuyos, los calcula la mesa) recién cuando quieren el envido; y el retruco y el vale cuatro en orden, por el equipo que quiso el anterior.</li>
+        <li><b>Cantos:</b> los botones de abajo muestran un globo sobre tu lugar y quedan en el registro. Solo aparece lo que se puede cantar en ese momento: el envido en la primera, una sola vez y antes de que se cante el truco; la flor si la tenés; el envido y la flor en tu turno (contestar se puede siempre); mientras el envido no se define no hay truco; y el retruco y el vale cuatro en orden, por el equipo que quiso el anterior.</li>
+        <li><b>Tantos:</b> querido el envido, se dicen en orden desde la mano y habla solo el equipo que va perdiendo: si los pasás aparece «Tengo N» (los calcula la mesa), si no, «Son buenas». El que se salteó porque su equipo iba ganando habla después si hace falta. Así no se muestra de más.</li>
         <li><b>Flor:</b> si la tenés, el botón «Flor» la canta. A una flor del rival contesta cada uno del otro equipo: «Tiene» para cederla o, si también tiene flor, flor (se comparan y la más alta se lleva 3), contraflor (6; 4 en la pico) o contraflor al resto (lo que le falta al que va ganando; 6 en la pico), y esas se quieren o no. No querida, el que la cantó se lleva lo anterior.</li>
         <li><b>Fin de la mano:</b> termina cuando alguien gana el truco, cuando no quieren el truco o cuando se va al mazo todo un equipo. Las cartas se juntan solas.</li>
         <li><b>Señas:</b> solo las ven tus compañeros.</li>

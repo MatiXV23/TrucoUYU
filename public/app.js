@@ -16,7 +16,6 @@
   const MENUS = {
     envido: [['envido', 'Envido'], ['real', 'Real envido'], ['falta', 'Falta envido']],
     flor: [['flor', 'Flor'], ['contraflor', 'Contraflor'], ['alresto', 'Contraflor al resto']],
-    tantos: [['tantos', 'Tengo'], ['buenas', 'Son buenas']], // "Tengo" lleva tus tantos, que calcula la mesa
   };
   // [gesto, descripción del gesto, qué significa]
   // Señas: [gesto, espejado (el mismo gesto para el otro lado), qué significa].
@@ -273,8 +272,11 @@
   }
 
   // Asientos a los que les toca tirar (uno por ámbito: en la pico solo juega una pareja a la vez).
-  const turnSeats = () => Object.values(S.games || {}).map((g) => g.turn).filter((t) => t >= 0);
-  const myTurn = () => seated() && turnSeats().includes(S.you.seat) && !myPending().length;
+  // Mientras se dicen los tantos, el turno es del que tiene que hablar; si no, del que tiene que tirar.
+  const turnSeats = () => Object.values(S.games || {}).map((g) => (g.declare ? g.declare.speaker : g.turn)).filter((t) => t >= 0);
+  const myTurn = () => seated() && Object.values(S.games || {}).some((g) => !g.declare && g.turn === S.you.seat) && !myPending().length;
+  // Los tantos que se están diciendo en mi ámbito (o null).
+  const myDeclare = () => (S.games && S.games[myScope()] && S.games[myScope()].declare) || null;
   const canSay = (key) => (S.can || []).includes(key);
 
   // Los que ganaron la primera baza de su mano (en la pico, de su mano a mano).
@@ -668,7 +670,11 @@
     // En la pico, los que esperan su mano a mano no cantan (las señas sí).
     $$('#calls .btn').forEach((b) => !['senas', 'frases'].includes(b.dataset.menu) && waiting && (b.disabled = true));
     // Envido, flor, truco, tantos y mazo aparecen solo cuando hay algo que se pueda cantar.
-    for (const key of ['envido', 'tantos']) $(`[data-menu="${key}"]`).hidden = !MENUS[key].some(([k]) => canSay(k));
+    $('[data-menu="envido"]').hidden = !MENUS.envido.some(([k]) => canSay(k));
+    // Tantos: «Tengo N» (los tuyos, si los pasás) o «Son buenas», cuando te toca hablar.
+    $('#tantosBtn').hidden = !canSay('tantos');
+    $('#tantosBtn').textContent = `Tengo ${S.myTantos}`;
+    $('#calls [data-say="buenas"]').hidden = !canSay('buenas');
     // Flor: con una sola opción (cantarla, o subir a contraflor al resto) el botón la canta directo;
     // para contestar una flor con varias opciones abre el menú.
     const flor = MENUS.flor.filter(([k]) => canSay(k));
@@ -716,6 +722,15 @@
       info.textContent = toAnswer
         ? `${seatName(shown.seat)} cantó ${shown.text} — ${shown.key === 'flor' ? '¿tiene?' : '¿querés?'}`
         : `Esperando respuesta: ${shown.text}`;
+    } else if (myDeclare()) {
+      const d = myDeclare();
+      const best = d.best ? `va ganando ${seatName(d.best.seat)} con ${d.best.value}` : '';
+      const mine = d.speaker === S.you.seat;
+      info.textContent = mine
+        ? (d.best ? `Tus tantos: ${best} · ¿los pasás?` : 'Decí tus tantos')
+        : [`Tantos: le toca a ${seatName(d.speaker)}`, best].filter(Boolean).join(' · ');
+      info.classList.toggle('mine', mine);
+      info.hidden = false;
     } else {
       const parda = pardaNote();
       let main = '';
