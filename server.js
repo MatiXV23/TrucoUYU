@@ -360,9 +360,16 @@ function callError(room, seat, key) {
     if (g.flores.length) return 'Con flor no hay envido.';
     if (g.envido && g.envido.status !== 'pending') return 'El envido ya se jugó.';
     if (g.tricks.length) return 'El envido se canta en la primera.';
-    if (g.level > 1 || pending.truco) return 'Con el truco cantado ya no hay envido.';
-    // Se canta en tu turno; revirar se puede siempre que te lo canten.
-    if (!pending.envido && turnOf(room, g) !== seat) return 'El envido se canta en tu turno.';
+    if (g.level > 1) return 'Con el truco querido ya no hay envido.';
+    // A un truco recién cantado en la primera, si del equipo que lo tiene que contestar falta jugar alguno,
+    // se le puede cantar envido sin contestarlo: el truco queda sin efecto hasta que se vuelva a cantar.
+    if (pending.truco) {
+      const played = g.trickCards[0];
+      const someoneLeft = g.seats.some((x) => x % 2 === team && !g.folded.includes(x) && !played.some((c) => c.seat === x));
+      if (pending.truco.team === team || pending.truco.key !== 'truco' || g.tricks.length || !someoneLeft) return 'Con el truco cantado ya no hay envido.';
+    }
+    // Se canta en tu turno; revirar (o contestar así un truco) se puede siempre que te lo canten.
+    if (!pending.envido && !pending.truco && turnOf(room, g) !== seat) return 'El envido se canta en tu turno.';
     if (pending.envido) {
       if (pending.envido.team === team) return 'Esperá la respuesta.';
       const keys = g.envido.chain.map((c) => c.key);
@@ -906,6 +913,7 @@ function onMessage(ws, raw) {
       } else if (PENDING[msg.key]) {
         pending[PENDING[msg.key]] = { key: msg.key, seat: p.seat, team, text };
         if (ENVIDO_NAMES[msg.key]) {
+          pending.truco = null; // si había un truco sin contestar, el envido lo interrumpe: hay que volver a cantarlo
           g.envido = g.envido || { chain: [], status: 'pending' };
           g.envido.chain.push({ key: msg.key, team });
         } else if (msg.key === 'contraflor' || msg.key === 'alresto') {

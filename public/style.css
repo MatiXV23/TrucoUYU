@@ -183,7 +183,7 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 .room-chip strong { font-size: 18px; letter-spacing: 0.15em; color: var(--gold); }
 #turnInfo { text-align: center; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
-#sideBtn { display: none; align-items: center; gap: 5px; position: relative; font-variant-numeric: tabular-nums; }
+#sideBtn { display: none; align-items: center; gap: 4px; position: relative; padding: 4px 9px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #sideBtn.unread::after {
   content: "";
   position: absolute;

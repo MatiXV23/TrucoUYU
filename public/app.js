@@ -605,12 +605,14 @@
       </div>`;
     }).join('');
 
-    // Tanteador compacto de la barra superior (en celulares el panel lateral va escondido).
-    const label = (t) => (mine < 0 ? `E${t + 1}` : t === mine ? 'Nos' : 'Ellos');
+    // Tanteador compacto de la barra superior (en celulares el panel lateral va escondido): solo los números,
+    // el de tu equipo primero, cada uno en el color de su equipo.
+    const label = (t) => (mine < 0 ? `Equipo ${t + 1}` : t === mine ? 'Nosotros' : 'Ellos');
     const first = mine === 1 ? 1 : 0;
     const second = 1 - first;
-    $('#sideBtn').innerHTML = `<span style="color:${TEAM_COLORS[first]}">${label(first)} ${S.score[first]}</span>` +
-      `<span class="muted">·</span><span style="color:${TEAM_COLORS[second]}">${S.score[second]} ${label(second)}</span>`;
+    $('#sideBtn').innerHTML = `<span style="color:${TEAM_COLORS[first]}">${S.score[first]}</span>` +
+      `<span class="muted">/</span><span style="color:${TEAM_COLORS[second]}">${S.score[second]}</span>`;
+    $('#sideBtn').title = `${label(first)} ${S.score[first]} · ${label(second)} ${S.score[second]} (tanteador y chat)`;
 
     const watching = S.spectators.map((p) => esc(p.name));
     $('#people').innerHTML = watching.length ? `Mirando: ${watching.join(', ')}` : '';
