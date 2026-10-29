@@ -856,6 +856,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 .seg { display: flex; gap: 4px; }
 .seg .btn { min-width: 44px; }
 .set-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+#matchSet, #picoSet { display: grid; gap: 12px; }
+#picoSet { gap: 4px; }
+#picoOut { color: var(--gold); font-weight: 700; }
+#picoRange { width: 100%; padding: 0; border: 0; background: none; accent-color: var(--gold); }
+.range-ends { display: flex; justify-content: space-between; }
 /* Lista de jugadores para el que creó la sala, con «Sacar». */
 #playersSet { display: grid; gap: 6px; }
 #playersSet[hidden] { display: none; }

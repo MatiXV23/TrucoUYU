@@ -1392,13 +1392,27 @@
     $('#help').showModal();
   });
 
+  // Hasta cuándo hay rondas pico: mientras ningún equipo llega a esos puntos.
+  function picoLabel(n, target) {
+    if (n <= 0) return 'Ninguna';
+    if (n >= target) return 'Toda la partida';
+    return n === target / 2 ? `Hasta las buenas (${n})` : `Hasta ${n} puntos`;
+  }
+  let picoDrag = false;
+
   function renderSettings() {
-    $$('#modeSeg .btn').forEach((b) => {
-      b.classList.toggle('on', Number(b.dataset.n) === S.mode);
-      b.disabled = !S.you.host;
-    });
+    // Los ajustes de la partida solo los ve quien creó la sala (o cualquiera si se desconectó).
+    $('#matchSet').hidden = !S.you.host;
+    $('#resetScoreBtn').hidden = !S.you.host;
+    $$('#modeSeg .btn').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) === S.mode));
     $$('#targetSeg .btn').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === S.target));
-    $('#modeNote').hidden = S.you.host;
+    $('#picoSet').hidden = S.mode !== 6;
+    const range = $('#picoRange');
+    if (!picoDrag) {
+      range.max = S.target;
+      range.value = S.picoUntil;
+      $('#picoOut').textContent = picoLabel(S.picoUntil, S.target);
+    }
     $('#soundToggle').checked = prefs.sound;
     $('#helperToggle').checked = prefs.helper;
     // El que creó la sala puede sacar a cualquiera (sentado o mirando).
@@ -1434,6 +1448,14 @@
     if (!b) return;
     send({ t: 'target', v: Number(b.dataset.v) });
     $('#settings').close();
+  });
+  $('#picoRange').addEventListener('input', (e) => {
+    picoDrag = true;
+    $('#picoOut').textContent = picoLabel(Number(e.target.value), S.target);
+  });
+  $('#picoRange').addEventListener('change', (e) => {
+    picoDrag = false;
+    send({ t: 'pico', v: Number(e.target.value) });
   });
   $('#soundToggle').addEventListener('change', (e) => {
     prefs.sound = e.target.checked;
