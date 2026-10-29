@@ -121,6 +121,7 @@ function createRoom(mode) {
     nextDealer: -1,
     score: [0, 0],
     target: 30,
+    picoUntil: 15, // en 3 contra 3 hay rondas pico mientras ningún equipo llega a estos puntos (de entrada, las buenas)
     z: 10,
     log: [],
     lastActive: Date.now(),
@@ -155,7 +156,8 @@ function gather(room) {
 }
 
 // ---------- Rondas pico (3 contra 3) ----------
-// Mientras ningún equipo está en las buenas se alternan una mano redonda (todos juntos) y una pico.
+// Mientras ningún equipo llega a room.picoUntil (de entrada, las buenas) se alternan una mano redonda
+// (todos juntos) y una pico. Con 0 no hay picos; con los puntos del partido, hay toda la partida.
 // En la pico cada uno juega mano a mano contra el que tiene enfrente: las parejas son fijas toda la
 // partida (0-3, 1-4, 2-5) y juegan de a una, empezando por la de la mano y siguiendo la ronda.
 // Los que esperan no ven sus cartas hasta que les toca, y en los dos primeros mano a mano las muestras
@@ -194,8 +196,15 @@ function waitTurn(room, p) {
 }
 
 function nextRoundType(room) {
-  if (room.mode !== 6 || Math.max(...room.score) >= room.target / 2) return 'redonda';
+  if (room.mode !== 6 || Math.max(...room.score) >= room.picoUntil) return 'redonda';
   return room.round === 'redonda' ? 'pico' : 'redonda';
+}
+
+function picoText(room) {
+  const n = room.picoUntil;
+  if (n <= 0) return 'Sin rondas pico.';
+  if (n >= room.target) return 'Rondas pico toda la partida.';
+  return n === room.target / 2 ? `Rondas pico hasta las buenas (${n}).` : `Rondas pico hasta los ${n} puntos.`;
 }
 
 // Los cantos se responden dentro de su ámbito: toda la mesa en una redonda, cada duelo en una pico.
@@ -775,10 +784,13 @@ function viewFor(room, me) {
     nextRound: nextRoundType(room),
     score: room.score,
     target: room.target,
+    picoUntil: room.picoUntil,
     handCounts,
     cards,
   };
 }
+
+const notAdmin = (p) => send(p.ws, { t: 'error', msg: 'Solo quien creó la sala cambia los ajustes de la partida.' });
 
 // Quien creó la sala la administra; si se desconecta, puede hacerlo cualquiera para que la mesa no quede trabada.
 function canAdmin(room, p) {
@@ -932,8 +944,12 @@ function onMessage(ws, raw) {
     case 'mode':
       if (canAdmin(room, p)) setMode(room, msg.n);
       return sync(room);
+    // Los ajustes de la partida los cambia solo quien creó la sala (o cualquiera si se desconectó).
     case 'target':
+      if (!canAdmin(room, p)) return notAdmin(p);
       if (TARGETS.includes(msg.v)) {
+        // El límite de las picos guarda la proporción: si eran hasta las buenas, siguen siendo hasta las buenas.
+        if (msg.v !== room.target) room.picoUntil = clamp(Math.round((room.picoUntil * msg.v) / room.target / 5) * 5, 0, msg.v);
         room.target = msg.v;
         room.score = room.score.map((s) => Math.min(s, msg.v));
         addLog(room, { kind: 'sys', text: `Se juega a ${msg.v} puntos.` });
@@ -952,7 +968,16 @@ function onMessage(ws, raw) {
       }
       return sync(room);
     }
+    case 'pico': {
+      if (!canAdmin(room, p)) return notAdmin(p);
+      const n = isNum(msg.v) ? clamp(Math.trunc(msg.v), 0, room.target) : room.picoUntil;
+      if (n === room.picoUntil) return;
+      room.picoUntil = n;
+      addLog(room, { kind: 'sys', text: picoText(room) });
+      return sync(room);
+    }
     case 'resetScore':
+      if (!canAdmin(room, p)) return notAdmin(p);
       room.score = [0, 0];
       room.round = null; // la alternancia de rondas pico vuelve a empezar con una redonda
       addLog(room, { kind: 'sys', text: `${p.name} reinició el tanteador.` });
