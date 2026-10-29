@@ -1324,8 +1324,15 @@
 
   // ---------- Botones de la mesa ----------
 
-  const dealNow = () => {
+  const dealNow = async () => {
     if (needSeat()) return;
+    // Si la partida ya terminó, repartir es empezar otra de cero.
+    if (S.score.includes(S.target)) {
+      const mine = teamOf(S.you.seat);
+      const ok = await ask({ title: '¿Comenzar una partida nueva?', text: `Terminó ${S.score[mine]} a ${S.score[1 - mine]} (nosotros a ellos). El tanteador vuelve a 0.`, ok: 'Nueva partida' });
+      if (ok) send({ t: 'deal', fresh: true });
+      return;
+    }
     send({ t: 'deal' });
   };
   $('#dealBtn').addEventListener('click', dealNow);

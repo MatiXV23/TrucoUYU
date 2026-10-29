@@ -1070,6 +1070,13 @@ function onMessage(ws, raw) {
       const nd = room.nextDealer;
       const turn = nd >= 0 && room.players.get(room.seats[nd]);
       if (turn && turn.connected && nd !== p.seat) return send(p.ws, { t: 'error', msg: `Le toca repartir a ${turn.name}.` });
+      // Con la partida terminada se reparte solo empezando una nueva (el cliente lo pregunta antes).
+      if (room.score.includes(room.target)) {
+        if (!msg.fresh) return send(p.ws, { t: 'error', msg: 'La partida terminó. Empezá una nueva para repartir.' });
+        room.score = [0, 0];
+        room.round = null;
+        addLog(room, { kind: 'sys', text: 'Empieza una partida nueva.' });
+      }
       deal(room, p);
       return sync(room);
     }
