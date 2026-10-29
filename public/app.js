@@ -269,7 +269,7 @@
 
   // Los mano a mano de la pico van de a uno; las dos primeras parejas tiran tapado.
   function activePair() {
-    return isPico() && S.duel && S.duel.active < S.duel.order.length ? S.duel.order[S.duel.active] : null;
+    return isPico() && S.duel && !S.roundOver && S.duel.active < S.duel.order.length ? S.duel.order[S.duel.active] : null;
   }
   const waitingTurn = () => seated() && activePair() !== null && S.you.seat % 3 !== activePair();
   // En los dos primeros mano a mano de la pico, las muestras se tiran tapadas.
@@ -758,6 +758,8 @@
     const { canDeal, waitMsg } = dealTurn();
     // Con la mano vacía el botón grande está en el medio, en el lugar de las cartas.
     $('#dealBtn').hidden = !canDeal || !myHand().length;
+    // Terminada la mano, el que se quedó con cartas las puede mostrar hasta que se reparta.
+    $('#showBtn').hidden = !on || !S.roundOver || !myHand().length;
     $('#dealInfo').hidden = canDeal || !waitMsg;
     $('#dealInfo').textContent = waitMsg;
 
@@ -1336,6 +1338,7 @@
     send({ t: 'deal' });
   };
   $('#dealBtn').addEventListener('click', dealNow);
+  $('#showBtn').addEventListener('click', () => !needSeat() && send({ t: 'show' }));
   $('#hand').addEventListener('click', (e) => {
     if (e.target.closest('[data-deal]')) dealNow();
   });

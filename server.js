@@ -168,8 +168,9 @@ const rivalOf = (seat) => (seat + 3) % 6;
 const pairOf = (seat) => seat % 3;
 const pairSeats = (pair) => [pair, pair + 3];
 
+// Terminada la ronda (también si se cortó a mitad) ya no juega nadie.
 function activePair(room) {
-  return isPico(room) && room.duel && room.duel.active < room.duel.order.length ? room.duel.order[room.duel.active] : null;
+  return isPico(room) && room.duel && !room.scored && room.duel.active < room.duel.order.length ? room.duel.order[room.duel.active] : null;
 }
 
 // Lugar de la pareja de un asiento en el orden de la pico (0, 1 o 2), o -1 si no es pico.
@@ -490,7 +491,7 @@ function resolveTricks(room, g) {
 
 // Se definió la mano de un ámbito. En la redonda se anotan los puntos enseguida; en la pico pasa la
 // siguiente pareja (y se anota todo junto al terminar la ronda, para no revelar nada antes de tiempo).
-// Cuando termina la ronda, las cartas se juntan solas para que reparta el que sigue.
+// Cuando termina la ronda, las cartas quedan en la mesa hasta que reparta el que sigue.
 function decide(room, g, team, points, reason) {
   if (g.result) return;
   g.result = { team, points, reason };
@@ -500,17 +501,12 @@ function decide(room, g, team, points, reason) {
     fn();
     sync(room);
   }, ms);
-  // Antes de juntar se dejan unos segundos para ver los tantos que se muestran al anotar.
   if (isPico(room)) {
     const pair = pairOf(g.seats[0]);
-    later(() => {
-      finishDuel(room, pair);
-      if (room.scored) later(() => gather(room), 4000);
-    });
+    later(() => finishDuel(room, pair));
     return;
   }
   endRound(room);
-  later(() => gather(room), 4000);
 }
 
 // Lo que suma cada equipo con lo que se definió de la mano (los tantos, la flor no cantada y el truco), los
@@ -588,6 +584,7 @@ function tally(room) {
 function endRound(room) {
   if (room.scored || !room.games) return;
   room.scored = true;
+  room.pending = {}; // lo que quedó sin contestar ya no cuenta
   let { add, items, show } = tally(room);
   // Si con esto alguno ganó el partido, lo que quedó sin jugar no hace falta mostrarlo.
   if ([0, 1].some((t) => add[t] && room.score[t] + add[t] >= room.target)) items = items.filter((i) => i.team !== null);
@@ -620,12 +617,6 @@ function cutIfWon(room) {
   if (![0, 1].some((t) => add[t] && room.score[t] + add[t] >= room.target)) return;
   for (const g of games) g.cut = true;
   endRound(room);
-  const hand = room.hand;
-  setTimeout(() => {
-    if (room.hand !== hand) return;
-    gather(room);
-    sync(room);
-  }, 6500);
 }
 
 // Al mazo: sus cartas vuelven al mazo y deja de jugar la mano. Si se fue todo el equipo (o el jugador, en la
@@ -782,6 +773,7 @@ function viewFor(room, me) {
     myTantos: mySeat >= 0 ? declareValue(room, mySeat) : null,
     can: mySeat >= 0 && room.games && !waiting(room, mySeat) ? Object.keys(CALLS).filter((k) => !callError(room, mySeat, k)) : [],
     nextRound: nextRoundType(room),
+    roundOver: !!room.games && room.scored,
     score: room.score,
     target: room.target,
     picoUntil: room.picoUntil,
@@ -1103,6 +1095,17 @@ function onMessage(ws, raw) {
         addLog(room, { kind: 'sys', text: 'Empieza una partida nueva.' });
       }
       deal(room, p);
+      return sync(room);
+    }
+    // Terminada la mano (y hasta que se reparta), el que se quedó con cartas las puede mostrar: van boca
+    // arriba a la mesa, frente a su lugar. En la pico vale también para los que no llegaron a jugar.
+    case 'show': {
+      if (handOpen(room)) return send(p.ws, { t: 'error', msg: 'Las cartas se muestran cuando termina la mano.' });
+      const hand = room.cards.filter((c) => c.zone === 'hand' && c.seat === p.seat).sort((a, b) => a.hi - b.hi);
+      if (!hand.length) return;
+      for (const c of hand) Object.assign(c, freeSlot(room, p.seat, 3), { zone: 'table', up: true, z: ++room.z });
+      broadcast(room, { t: 'sfx', kind: 'card' });
+      addLog(room, { kind: 'sys', text: `${p.name} mostró sus cartas: ${hand.map(cardName).join(', ')}.` });
       return sync(room);
     }
     case 'play': {
