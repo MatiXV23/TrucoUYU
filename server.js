@@ -368,13 +368,21 @@ function callError(room, seat, key) {
   if ((key === 'tantos' || key === 'buenas') && g.declare && !g.declare.done) {
     if (speakerOf(g) !== seat) return 'No te toca decir los tantos.';
     if (key === 'buenas' && !g.declare.best) return 'La mano dice sus tantos primero.';
-    if (key === 'tantos' && !beats(g.declare, seat, declareValue(room, seat))) return 'No los pasás: son buenas.';
+    const pasa = beats(g.declare, seat, declareValue(room, seat));
+    if (key === 'tantos' && !pasa) return 'No los pasás: son buenas.';
+    if (key === 'buenas' && pasa) return 'Los pasás: cantá tus tantos.';
     return null;
   }
   if (key === 'tantos' || key === 'buenas') {
     if (!g.contra || declareValue(room, seat) === null) return 'Los tantos se cantan cuando quieren el envido.';
     if (g.declared.includes(seat)) return 'Ya cantaste tus tantos.';
-    if (key === 'buenas' && !g.declared.some((x) => x % 2 !== team)) return 'Todavía no cantaron tantos del otro equipo.';
+    // Con lo que ya cantó el otro equipo: si te ganan son buenas, si no hay que cantarlos (empate: el más cerca de la mano).
+    const mine = declareValue(room, seat);
+    const sung = Object.entries(g.florSung || {}).filter(([x]) => x % 2 !== team);
+    const pierde = sung.some(([x, v]) => v > mine || (v === mine && dist(g.mano, +x) < dist(g.mano, seat)));
+    if (key === 'buenas' && !sung.length) return 'Todavía no cantaron tantos del otro equipo.';
+    if (key === 'buenas' && !pierde) return 'Los pasás: cantá tus tantos.';
+    if (key === 'tantos' && pierde) return 'No los pasás: son buenas.';
     return null;
   }
   if (key === 'mazo') return null;
@@ -1056,6 +1064,7 @@ function onMessage(ws, raw) {
         if (!call.waiting.length) pending.envido = null;
       } else if (msg.key === 'tantos' || msg.key === 'buenas') {
         g.declared.push(p.seat);
+        if (g.contra && msg.key === 'tantos') (g.florSung ||= {})[p.seat] = declareValue(room, p.seat);
         if (g.declare && !g.declare.done) declareStep(g, p.seat, msg.key === 'tantos' ? declareValue(room, p.seat) : null);
       }
       broadcast(room, { t: 'say', seat: p.seat, key: msg.key, text });
