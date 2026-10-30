@@ -106,6 +106,8 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 .row input { flex: 1; width: 0; text-transform: uppercase; letter-spacing: 0.3em; font-weight: 700; text-align: center; }
 .row input::placeholder { letter-spacing: 0.2em; font-weight: 600; }
 .row .btn { padding: 0 20px; }
+.create-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#createTarget .btn { min-height: 0; min-width: 0; padding: 5px 10px; font-size: 13px; }
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .btn.mode { display: grid; justify-items: center; gap: 2px; padding: 12px 6px; }
 .btn.mode b { font-size: 26px; line-height: 1.1; font-family: Georgia, serif; color: var(--gold); }
@@ -690,6 +692,7 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 }
 .side-head { display: flex; align-items: center; justify-content: space-between; }
 .side-head h2 { font-size: 18px; }
+.side-head h2 small { font: 500 13px system-ui, sans-serif; }
 #sideClose { display: none; }
 
 #score { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

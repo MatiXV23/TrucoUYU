@@ -46,7 +46,12 @@
       <div class="divider" aria-hidden="true"><span>o</span></div>
 
       <section class="lobby-block" id="createBlock">
-        <h2 id="createTitle">Crear una sala</h2>
+        <div class="create-head">
+          <h2 id="createTitle">Crear una sala</h2>
+          <div class="seg" id="createTarget" role="group" aria-label="Puntos de la partida">
+            <button class="btn" data-v="30">A 30</button><button class="btn" data-v="40">A 40</button>
+          </div>
+        </div>
         <div class="modes">
           <button class="btn mode" data-mode="2"><b>2</b><span class="mode-text"><strong>Mano a mano</strong><small>2 jugadores</small></span></button>
           <button class="btn mode" data-mode="4"><b>4</b><span class="mode-text"><strong>2 contra 2</strong><small>4 jugadores</small></span></button>
@@ -126,7 +131,7 @@
 
     <aside id="side">
       <div class="side-head">
-        <h2>Tanteador</h2>
+        <h2>Tanteador <small class="muted" id="scoreTarget"></small></h2>
         <button class="btn icon" id="sideClose" aria-label="Cerrar">✕</button>
       </div>
       <div id="score"></div>

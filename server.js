@@ -104,7 +104,7 @@ function newCode() {
   return code;
 }
 
-function createRoom(mode) {
+function createRoom(mode, target = 30) {
   const room = {
     code: newCode(),
     mode,
@@ -120,8 +120,8 @@ function createRoom(mode) {
     mano: -1,
     nextDealer: -1,
     score: [0, 0],
-    target: 30,
-    picoUntil: 15, // en 3 contra 3 hay rondas pico mientras ningún equipo llega a estos puntos (de entrada, las buenas)
+    target,
+    picoUntil: target / 2, // en 3 contra 3 hay rondas pico mientras ningún equipo llega a estos puntos (de entrada, las buenas)
     z: 10,
     log: [],
     lastActive: Date.now(),
@@ -817,7 +817,7 @@ function onJoin(ws, msg) {
   let room;
   if (msg.create) {
     if (rooms.size >= MAX_ROOMS) return send(ws, { t: 'error', msg: 'El servidor está lleno. Probá en un rato.' });
-    room = createRoom(MODES.includes(msg.mode) ? msg.mode : 4);
+    room = createRoom(MODES.includes(msg.mode) ? msg.mode : 4, TARGETS.includes(msg.target) ? msg.target : 30);
   } else {
     room = rooms.get(String(msg.room || '').toUpperCase().trim());
     if (!room) return send(ws, { t: 'error', msg: 'Esa sala no existe (o se cerró).', fatal: true });

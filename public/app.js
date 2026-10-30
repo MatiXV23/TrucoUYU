@@ -68,6 +68,7 @@
     sound: demoPid ? params.get('sonido') === '1' : sget('localStorage', 'truco.sound') !== '0',
     helper: sget('localStorage', 'truco.helper') !== '0',
     tucked: sget('localStorage', 'truco.tucked') === '1',
+    target: sget('localStorage', 'truco.target') === '40' ? 40 : 30, // a cuántos se juega en las salas que creás
   };
   let pendingCreate = 0;
 
@@ -108,7 +109,7 @@
       lastMsgAt = Date.now();
       setConn(true);
       if (room) send({ t: 'join', room, name: myName(), pid });
-      else if (pendingCreate) send({ t: 'join', create: true, mode: pendingCreate, name: myName(), pid });
+      else if (pendingCreate) send({ t: 'join', create: true, mode: pendingCreate, target: prefs.target, name: myName(), pid });
       pendingCreate = 0;
     };
     sock.onmessage = (e) => {
@@ -647,6 +648,7 @@
   function renderScore() {
     const mine = seated() ? teamOf(S.you.seat) : -1;
     const half = S.target / 2;
+    $('#scoreTarget').textContent = `a ${S.target}`;
     $('#score').innerHTML = [0, 1].map((t) => {
       const title = mine < 0 ? `Equipo ${t + 1}` : t === mine ? 'Nosotros' : 'Ellos';
       const who = S.seats.map((s, k) => (s && teamOf(k) === t ? esc(s.name) : null)).filter(Boolean).join(', ');
@@ -1534,8 +1536,17 @@
   });
   $$('.btn.mode').forEach((b) => b.addEventListener('click', () => {
     const name = requireName();
-    if (name) send({ t: 'join', create: true, mode: Number(b.dataset.mode), name, pid });
+    if (name) send({ t: 'join', create: true, mode: Number(b.dataset.mode), target: prefs.target, name, pid });
   }));
+  const showCreateTarget = () => $$('#createTarget .btn').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === prefs.target));
+  $('#createTarget').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    prefs.target = Number(b.dataset.v);
+    sset('localStorage', 'truco.target', String(prefs.target));
+    showCreateTarget();
+  });
+  showCreateTarget();
 
   // Con ?sala=XXXX en el enlace se completa el código; si estabas en esa sala (o en alguna, al abrir la página sin
   // enlace) y cerraste o recargaste, se vuelve a entrar sola.
