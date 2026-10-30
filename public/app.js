@@ -36,7 +36,32 @@
   const TRUCO_STEPS = [['truco', 'Truco'], ['retruco', 'Retruco'], ['vale4', 'Vale cuatro']];
   const senaFace = ([emoji, mirrored]) => `<span class="emo${mirrored ? ' mirror' : ''}">${emoji}</span>`;
   const FRASES = ['Sí', 'No', 'Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
-    'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?'];
+    'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?',
+    'Esa nació muerta', 'Calzó justito', 'Agarrate Catalina', 'Ta brava', 'Puro verso', 'Te la vi venir',
+    'Ni loco', 'Tranqui, que es larga', 'Buena, compañero', 'Cantá si sos guapo', 'La próxima es nuestra', '¡Vamo arriba!'];
+  // Reacciones rápidas: [cara, texto, nombre]. Las mismas claves que EMOTES en server.js.
+  const SOL = '<svg class="sol" viewBox="-50 -50 100 100" aria-hidden="true"><g fill="#f2c14e">' +
+    Array.from({ length: 16 }, (_, i) => `<path transform="rotate(${i * 22.5})" d="${i % 2 ? 'M-4-27 L0-47 L4-27' : 'M-5-27 Q-9-36 0-46 Q5-36 5-27'}"/>`).join('') +
+    '<circle r="26"/></g><g fill="#8a5a12"><circle cx="-9" cy="-5" r="3.2"/><circle cx="9" cy="-5" r="3.2"/></g>' +
+    '<path d="M-10 9 Q0 17 10 9" fill="none" stroke="#8a5a12" stroke-width="3" stroke-linecap="round"/></svg>';
+  const EMOTES = {
+    risa: ['😂', '¡Ja ja!', 'Risa'],
+    llanto: ['😭', '', 'Llanto'],
+    bronca: ['😡', '¡Uh!', 'Bronca'],
+    pienso: ['🤔', '', 'Pensando'],
+    aplauso: ['👏', '', 'Aplausos'],
+    mate: ['🧉', '', 'Un mate'],
+    truco: ['🔥', '¡Truco!', '¡Truco!'],
+    sueno: ['😴', '', 'Me duermo'],
+    ojo: ['👀', '', 'Te estoy viendo'],
+    canchero: ['😎', '', 'Canchero'],
+    arriba: [SOL, '¡Vamo arriba!', 'Vamo arriba'],
+    chau: ['👋', '¡Chau!', 'Chau'],
+  };
+  // Adornos de algunas reacciones (lágrimas, vapor, zetas, chispas…).
+  const EMOTE_FX = { llanto: 2, mate: 3, sueno: 3, pienso: 1, aplauso: 3, truco: 2, canchero: 1 };
+  const EMOTE_GAP = 1500;
+  const emoteFace = (k) => (EMOTES[k][0].startsWith('<') ? EMOTES[k][0] : `<span class="emote-ico">${EMOTES[k][0]}</span>`);
 
   // ---------- Preferencias y almacenamiento ----------
 
@@ -86,6 +111,10 @@
   const cardEls = new Map();
   const cursors = new Map();
   const bubbleTimers = new Map();
+  const emoteTimers = new Map();
+  const typers = new Map(); // quién está escribiendo en el chat: id → { seat, name, timer }
+  let unreadChat = 0;
+  let lastEmoteAt = 0;
 
   const tableEl = $('#table');
   const ghost = $('#ghost');
@@ -165,11 +194,13 @@
         if (m.entry.kind === 'score') showScoreAlert(m.entry);
         if (m.entry.kind === 'chat') {
           showBubble(m.entry.seat, m.entry.text, 'chat');
-          if (matchMedia(DRAWER_MQ).matches && !$('#side').classList.contains('open')) $('#sideBtn').classList.add('unread');
+          if (!(m.entry.seat >= 0 && S && m.entry.seat === S.you.seat)) countUnread();
         }
         break;
       case 'say': showBubble(m.seat, m.text, 'say'); sfx('call'); break;
       case 'sena': onSena(m); break;
+      case 'emote': showEmote(m.seat, m.k); break;
+      case 'typing': onTyping(m); break;
       case 'kicked':
         leaveLocal();
         $('#lobbyStatus').textContent = 'Te sacaron de la sala.';
@@ -212,6 +243,10 @@
     $('#cards').innerHTML = '';
     $('#cursors').innerHTML = '';
     $('#bubbles').innerHTML = '';
+    for (const t of typers.values()) clearTimeout(t.timer);
+    typers.clear();
+    renderTyping();
+    setUnread(0);
     $('#hand').innerHTML = '';
     hideTip();
     history.replaceState(null, '', location.pathname);
@@ -351,7 +386,7 @@
       const rival = isPico() && mySeat >= 0 && k === rivalOf(mySeat);
       const turn = turnSeats().includes(k);
       const talking = !!$(`#bubbles [data-seat="${k}"]:not(.out)`);
-      const cls = ['seat', k === mySeat ? 'me' : '', rival ? 'rival' : '', s && !s.connected ? 'off' : '', turn ? 'turn' : '', talking ? 'talking' : ''].join(' ');
+      const cls = ['seat', k === mySeat ? 'me' : '', rival ? 'rival' : '', s && !s.connected ? 'off' : '', turn ? 'turn' : '', talking ? 'talking' : '', seatTyping(k) ? 'typing' : ''].join(' ');
       let inner = '';
       if (turn) inner += turnArrow(pos);
       if (k !== mySeat && S.handCounts[k]) inner += `<div class="fan">${'<i class="mini back"></i>'.repeat(S.handCounts[k])}</div>`;
@@ -367,9 +402,9 @@
       if (badges.length) inner += `<div class="badges">${badges.join('')}</div>`;
       const crown = first.has(k) ? '<span class="first" title="Ganó la primera">👑 1era</span>' : '';
       if (s && s.connected) {
-        inner += `<div class="plate" style="--team:${team}"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span>${crown}</div>`;
+        inner += `<div class="plate" style="--team:${team}"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span>${crown}${TYPING_DOTS}</div>`;
       } else if (s) {
-        inner += `<button class="plate" style="--team:${team}" data-sit="${k}" title="Ocupar este lugar (se queda con sus cartas)"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span>${crown}</button>`;
+        inner += `<button class="plate" style="--team:${team}" data-sit="${k}" title="Ocupar este lugar (se queda con sus cartas)"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span>${crown}${TYPING_DOTS}</button>`;
       } else {
         inner += `<button class="plate empty" style="--team:${team}" data-sit="${k}">${mySeat >= 0 ? 'Cambiarme acá' : 'Sentarme acá'}</button>`;
       }
@@ -672,7 +707,7 @@
     const second = 1 - first;
     $('#sideBtn').innerHTML = `<span style="color:${TEAM_COLORS[first]}">${S.score[first]}</span>` +
       `<span class="muted">/</span><span style="color:${TEAM_COLORS[second]}">${S.score[second]}</span>`;
-    $('#sideBtn').title = `${label(first)} ${S.score[first]} · ${label(second)} ${S.score[second]} (tanteador y chat)`;
+    $('#sideBtn').title = `${label(first)} ${S.score[first]} · ${label(second)} ${S.score[second]} (tanteador)`;
 
     const watching = S.spectators.map((p) => esc(p.name));
     $('#people').innerHTML = watching.length ? `Mirando: ${watching.join(', ')}` : '';
@@ -719,7 +754,7 @@
     const waiting = waitingTurn();
     $$('#calls .btn, .tools .btn').forEach((b) => (b.disabled = !on));
     // En la pico, los que esperan su mano a mano no cantan (las señas sí).
-    $$('#calls .btn').forEach((b) => !['senas', 'frases'].includes(b.dataset.menu) && waiting && (b.disabled = true));
+    $$('#calls .btn').forEach((b) => !['senas', 'frases', 'emotes'].includes(b.dataset.menu) && waiting && (b.disabled = true));
     // Envido, flor, truco, tantos y mazo aparecen solo cuando hay algo que se pueda cantar.
     $('[data-menu="envido"]').hidden = !MENUS.envido.some(([k]) => canSay(k));
     // Tantos: «Tengo N» (los tuyos, si los pasás) o «Son buenas», cuando te toca hablar.
@@ -926,6 +961,95 @@
     addLogEntry({ kind: 'sena', seat: m.seat, name: seatName(m.seat), html: `${senaFace(sena)} ${esc(sena[2])}` });
   }
 
+  // Reacción grande y animada sobre el lugar del que la mandó.
+  function showEmote(seat, k) {
+    if (!S || !EMOTES[k] || !(seat >= 0) || seat >= S.mode) return;
+    const layer = $('#bubbles');
+    layer.querySelector(`[data-emote-seat="${seat}"]`)?.remove();
+    const [, caption, name] = EMOTES[k];
+    const el = document.createElement('div');
+    el.className = `emote e-${k}`;
+    el.dataset.emoteSeat = seat;
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', `${seatName(seat)}: ${name}`);
+    el.innerHTML = `<div class="emote-fig">${emoteFace(k)}${'<i class="fx"></i>'.repeat(EMOTE_FX[k] || 0)}</div>` +
+      (caption ? `<div class="emote-cap">${caption}</div>` : '');
+    const p = seatScreen(seat, 0.5);
+    el.style.left = pct(p.x);
+    el.style.top = pct(p.y);
+    layer.appendChild(el);
+    // Igual que los globos: en una pantalla angosta se corre para adentro.
+    const t = tableEl.getBoundingClientRect();
+    const box = $('#tableWrap').getBoundingClientRect();
+    const cx = t.left + ((1 + p.x) / 2) * t.width;
+    const half = el.offsetWidth / 2;
+    const dx = Math.max(0, box.left + 4 - (cx - half)) - Math.max(0, cx + half - box.right + 4);
+    if (dx) el.style.translate = `${dx}px 0`;
+    sfx('emote');
+    clearTimeout(emoteTimers.get(seat));
+    emoteTimers.set(seat, setTimeout(() => {
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 400);
+    }, 2600));
+  }
+
+  function sendEmote(k) {
+    if (needSeat() || !EMOTES[k]) return;
+    // El servidor deja pasar una cada EMOTE_GAP: acá se avisa en lugar de perderla callada.
+    if (Date.now() - lastEmoteAt < EMOTE_GAP) return toast('Esperá un cachito para mandar otra.');
+    lastEmoteAt = Date.now();
+    send({ t: 'emote', k });
+    closeMenu();
+  }
+
+  // «Está escribiendo»: puntitos en el cartel del lugar y una línea abajo del chat.
+  const TYPING_DOTS = '<span class="tdots" aria-hidden="true"><i></i><i></i><i></i></span>';
+  const seatTyping = (k) => [...typers.values()].some((t) => t.seat === k);
+
+  function onTyping(m) {
+    const old = typers.get(m.id);
+    if (old) clearTimeout(old.timer);
+    if (m.on) {
+      // Por si se pierde el aviso de que dejó de escribir: se apaga solo, un poco después que en el servidor.
+      const timer = setTimeout(() => onTyping({ id: m.id, on: false }), 6500);
+      typers.set(m.id, { seat: m.seat, name: m.name, timer });
+    } else {
+      typers.delete(m.id);
+    }
+    renderTyping();
+  }
+
+  function renderTyping() {
+    if (S) $$('#seats .seat').forEach((el, k) => el.classList.toggle('typing', seatTyping(k)));
+    const names = [...typers.values()].map((t) => esc(t.name));
+    const el = $('#typing');
+    el.hidden = !names.length;
+    if (!names.length) return;
+    const who = names.length === 1 ? `<b>${names[0]}</b> está` : names.length === 2 ? `<b>${names[0]}</b> y <b>${names[1]}</b> están` : 'Varios están';
+    el.innerHTML = `${who} escribiendo<span class="tdots inline" aria-hidden="true"><i></i><i></i><i></i></span>`;
+  }
+
+  // Lo que escribo yo: se avisa al primer carácter y cada 3 s mientras sigo; se apaga al mandar, borrar o salir.
+  let typingSentAt = 0;
+  function myTyping(on) {
+    if (on && Date.now() - typingSentAt < 3000) return;
+    if (!on && !typingSentAt) return;
+    typingSentAt = on ? Date.now() : 0;
+    send({ t: 'typing', on });
+  }
+
+  // Mensajes sin leer: en el celular el chat está en el cajón y el botón del globito los cuenta.
+  function setUnread(n) {
+    unreadChat = n;
+    const badge = $('#chatBtn .count');
+    badge.hidden = !n;
+    badge.textContent = n > 9 ? '9+' : n;
+    $('#chatBtn').setAttribute('aria-label', n ? `Abrir el chat (${n} sin leer)` : 'Abrir el chat');
+  }
+  function countUnread() {
+    if (matchMedia(DRAWER_MQ).matches && !$('#side').classList.contains('open')) setUnread(unreadChat + 1);
+  }
+
   function onCursor(m) {
     if (!S) return;
     const color = m.seat >= 0 ? SEAT_COLORS[m.seat] : '#dddddd';
@@ -1018,6 +1142,19 @@
         o.connect(g).connect(actx.destination);
         o.start(t);
         o.stop(t + 0.26);
+      } else if (kind === 'emote') {
+        // Un «pop» corto y bajito.
+        const o = actx.createOscillator();
+        const g = actx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(420, t);
+        o.frequency.exponentialRampToValueAtTime(980, t + 0.09);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.09, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.connect(g).connect(actx.destination);
+        o.start(t);
+        o.stop(t + 0.17);
       }
     } catch { /* sin audio */ }
   }
@@ -1227,10 +1364,14 @@
         Object.entries(SENAS).map(([k, sena]) => `<button class="btn sena" data-sena="${k}">${senaFace(sena)}${sena[2]}</button>`).join('');
     } else if (key === 'frases') {
       html = FRASES.map((f, i) => `<button class="btn" data-frase="${i}">${f}</button>`).join('');
+    } else if (key === 'emotes') {
+      html = Object.keys(EMOTES).map((k) => `<button class="btn emo-pick" data-emote="${k}" title="${EMOTES[k][2]}" aria-label="${EMOTES[k][2]}">${emoteFace(k)}</button>`).join('');
     }
     menu.classList.toggle('two-cols', key === 'frases');
     menu.innerHTML = html;
     menu.style.maxHeight = '';
+    // Se mide desde la izquierda: si quedó cerca del borde derecho, el menú se angosta y se mediría mal.
+    menu.style.left = '0px';
     menu.hidden = false;
     const r = btn.getBoundingClientRect();
     const m = menu.getBoundingClientRect();
@@ -1266,6 +1407,8 @@
     } else if (b.dataset.frase) {
       send({ t: 'chat', text: FRASES[Number(b.dataset.frase)] });
       closeMenu();
+    } else if (b.dataset.emote) {
+      sendEmote(b.dataset.emote);
     }
   });
 
@@ -1280,7 +1423,7 @@
       }
     }
     // En celular, tocar fuera del cajón del tanteador lo cierra.
-    if (!e.target.closest('#side, #sideBtn, dialog')) $('#side').classList.remove('open');
+    if (!e.target.closest('#side, #sideBtn, #chatBtn, dialog')) $('#side').classList.remove('open');
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeMenu();
@@ -1309,9 +1452,14 @@
     e.preventDefault();
     const input = $('#chatInput');
     const text = input.value.trim();
-    if (text) send({ t: 'chat', text });
+    if (text) {
+      typingSentAt = 0; // el servidor apaga el «escribiendo» al recibir el mensaje
+      send({ t: 'chat', text });
+    } else myTyping(false);
     input.value = '';
   });
+  $('#chatInput').addEventListener('input', (e) => myTyping(!!e.target.value.trim()));
+  $('#chatInput').addEventListener('blur', () => myTyping(false));
 
   $('#copyLink').addEventListener('click', async () => {
     let origin = location.origin;
@@ -1335,6 +1483,21 @@
   $('#sideBtn').addEventListener('click', () => {
     $('#side').classList.toggle('open');
     $('#sideBtn').classList.remove('unread');
+    if ($('#side').classList.contains('open')) setUnread(0);
+  });
+  // El globito abre el mismo cajón, con el chat al final y resaltado (con teclado, ya para escribir).
+  $('#chatBtn').addEventListener('click', () => {
+    const side = $('#side');
+    if (side.classList.contains('open')) return side.classList.remove('open');
+    side.classList.add('open');
+    setUnread(0);
+    const log = $('#log');
+    log.scrollTop = log.scrollHeight;
+    const form = $('#chatForm');
+    form.classList.remove('flash');
+    form.getBoundingClientRect();
+    form.classList.add('flash');
+    if (lastPointerType !== 'touch') $('#chatInput').focus({ preventScroll: true });
   });
   $('#sideClose').addEventListener('click', () => $('#side').classList.remove('open'));
 
