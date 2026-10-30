@@ -14,7 +14,8 @@
   const FRASES = ['Sí', 'No', 'Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
     'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?',
     'Esa nació muerta', 'Calzó justito', 'Agarrate Catalina', 'Ta brava', 'Puro verso', 'Te la vi venir',
-    'Ni loco', 'Tranqui, que es larga', 'Buena, compañero', 'Cantá si sos guapo', 'La próxima es nuestra', '¡Vamo arriba!'];
+    'Ni loco', 'Tranqui, que es larga', 'Buena, compañero', 'Cantá si sos guapo', 'La próxima es nuestra', '¡Vamo arriba!',
+    'Hoy no es tu día', 'Mirá lo que tengo', '¿Te achicaste?', 'Esa la tenía guardada', 'Bien jugada', 'Seguí participando'];
 
   const players = []; // por asiento: { seat, el, iframe }
   let speed = 1;

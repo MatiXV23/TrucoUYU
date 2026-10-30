@@ -38,7 +38,12 @@
   const FRASES = ['Sí', 'No', 'Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
     'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?',
     'Esa nació muerta', 'Calzó justito', 'Agarrate Catalina', 'Ta brava', 'Puro verso', 'Te la vi venir',
-    'Ni loco', 'Tranqui, que es larga', 'Buena, compañero', 'Cantá si sos guapo', 'La próxima es nuestra', '¡Vamo arriba!'];
+    'Ni loco', 'Tranqui, que es larga', 'Buena, compañero', 'Cantá si sos guapo', 'La próxima es nuestra', '¡Vamo arriba!',
+    'Hoy no es tu día', 'Mirá lo que tengo', '¿Te achicaste?', 'Esa la tenía guardada', 'Bien jugada', 'Seguí participando'];
+  // Las de ponerse de acuerdo con el compañero; en el mano a mano solo quedan las de chicanear.
+  const TEAM_FRASES = new Set(['Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
+    'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?',
+    'Buena, compañero', 'La próxima es nuestra']);
   // Reacciones rápidas: [cara, texto, nombre]. Las mismas claves que EMOTES en server.js.
   const SOL = '<svg class="sol" viewBox="-50 -50 100 100" aria-hidden="true"><g fill="#f2c14e">' +
     Array.from({ length: 16 }, (_, i) => `<path transform="rotate(${i * 22.5})" d="${i % 2 ? 'M-4-27 L0-47 L4-27' : 'M-5-27 Q-9-36 0-46 Q5-36 5-27'}"/>`).join('') +
@@ -1496,7 +1501,7 @@
       html = '<div class="menu-note">Solo las ve tu equipo</div>' +
         Object.entries(SENAS).map(([k, sena]) => `<button class="btn sena" data-sena="${k}">${senaFace(sena)}${sena[2]}</button>`).join('');
     } else if (key === 'frases') {
-      html = FRASES.map((f, i) => `<button class="btn" data-frase="${i}">${f}</button>`).join('');
+      html = FRASES.map((f, i) => (S.mode === 2 && TEAM_FRASES.has(f) ? '' : `<button class="btn" data-frase="${i}">${f}</button>`)).join('');
     } else if (key === 'emotes') {
       html = Object.keys(EMOTES).map((k) => `<button class="btn emo-pick" data-emote="${k}" title="${EMOTES[k][2]}" aria-label="${EMOTES[k][2]}">${emoteFace(k)}</button>`).join('');
     }
