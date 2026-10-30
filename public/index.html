@@ -70,7 +70,11 @@
         <span id="connDot" class="conn" title="Conexión"></span>
         <button class="btn icon" id="helpBtn" title="Ayuda y jerarquía de cartas" aria-label="Ayuda">?</button>
         <button class="btn icon" id="settingsBtn" title="Ajustes de la mesa" aria-label="Ajustes">⚙</button>
-        <button class="btn" id="sideBtn" title="Tanteador y chat" aria-label="Tanteador y chat"></button>
+        <button class="btn" id="sideBtn" title="Tanteador" aria-label="Tanteador"></button>
+        <button class="btn icon" id="chatBtn" title="Chat" aria-label="Abrir el chat">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.6 3.6c-.5.4-1.2 0-1.2-.6V16h0A2.5 2.5 0 0 1 4 13.5z" fill="currentColor"/><g fill="#1a120c"><circle cx="8.5" cy="9.5" r="1.3"/><circle cx="12" cy="9.5" r="1.3"/><circle cx="15.5" cy="9.5" r="1.3"/></g></svg>
+          <span class="count" hidden></span>
+        </button>
       </div>
     </header>
 
@@ -120,6 +124,7 @@
         <button class="btn call" data-say="buenas" hidden>Son buenas</button>
         <button class="btn call" data-menu="senas" id="senasBtn">Señas ▴</button>
         <button class="btn call" data-menu="frases">Frases ▴</button>
+        <button class="btn call" data-menu="emotes" id="emoteBtn" title="Reacciones" aria-label="Reacciones">😄 ▴</button>
         <button class="btn call ghost" data-say="mazo">Al mazo</button>
       </nav>
     </section>
@@ -133,6 +138,7 @@
       <div id="people"></div>
       <div id="log" aria-live="polite"></div>
       <form id="chatForm" autocomplete="off">
+        <div id="typing" role="status" hidden></div>
         <input id="chatInput" maxlength="240" placeholder="Escribí algo…">
         <button class="btn">Enviar</button>
       </form>
@@ -165,6 +171,7 @@
         <li><b>Flor:</b> si la tenés, el botón «Flor» la canta antes de tirar tu primera carta (si tirás sin cantarla, la perdiste); también sobre un envido sin contestar, que queda anulado. A una flor del rival contesta cada uno del otro equipo que todavía no tiró en la primera ni cantó envido (con flor, se canta en lugar del envido): «Tiene» para cederla o, si también tiene flor, flor (se comparan y la más alta se lleva 3), contraflor (6; 4 en la pico) o contraflor al resto (lo que le falta al que va ganando; 6 en la pico), y esas se quieren o no. No querida, el que la cantó se lleva lo anterior.</li>
         <li><b>Fin de la mano:</b> termina cuando alguien gana el truco, cuando no quieren el truco o cuando se va al mazo todo un equipo. Las cartas se juntan solas.</li>
         <li><b>Señas:</b> solo las ven tus compañeros.</li>
+        <li><b>Chat y reacciones:</b> en el celular el chat se abre con el globito de arriba (el número son los mensajes sin leer). El botón 😄 manda una reacción que ve toda la mesa sobre tu lugar.</li>
         <li><b>Rondas pico (3 contra 3):</b> mientras ningún equipo está en las buenas se alternan una mano redonda y una pico (en Ajustes, quien creó la sala elige hasta cuándo: sin picos, hasta otros puntos o toda la partida). En la pico cada uno juega mano a mano contra el que tiene enfrente (las parejas son siempre las mismas), de a una pareja por vez: primero la de la mano y después siguiendo la ronda (⚔ 1, 2 y 3). Los que esperan ven sus cartas recién cuando les toca. En los dos primeros mano a mano las muestras van tapadas (solo las ve el rival); las demás cartas se juegan a la vista. Cuando un mano a mano se define, pasa sola la siguiente pareja.</li>
         <li><b>Tanteador:</b> al terminar cada mano se anotan solos el envido, la flor y el truco, con el detalle en el chat. Los botones + y − sirven para corregir.</li>
       </ul>

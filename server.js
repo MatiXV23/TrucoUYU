@@ -56,6 +56,11 @@ const TRUCO_LEVELS = { 2: 'Truco', 3: 'Retruco', 4: 'Vale cuatro' };
 const ENVIDO_POINTS = { envido: 2, real: 3 };
 const ENVIDO_NAMES = { envido: 'Envido', real: 'Real envido', falta: 'Falta envido' };
 const SENAS = ['p2', 'p4', 'p5', 'p11', 'p10', 'unos', 'sietes', 'tres', 'dos', 'uno', 'nada'];
+// Reacciones rápidas (las dibuja el cliente): las mandan solo los sentados, de a una cada EMOTE_GAP ms.
+const EMOTES = ['risa', 'llanto', 'bronca', 'pienso', 'aplauso', 'mate', 'truco', 'sueno', 'ojo', 'canchero', 'arriba', 'chau'];
+const EMOTE_GAP = 1500;
+// «Está escribiendo»: si no llega otro aviso en este tiempo, se apaga solo.
+const TYPING_TTL = 5000;
 
 // Geometría de la mesa: coordenadas con centro (0,0) y radio 1. El asiento 0 está abajo (ángulo 0)
 // y los ángulos crecen hacia la derecha de cada jugador (sentido en que se juega al truco).
@@ -733,6 +738,15 @@ function send(ws, msg) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
 
+// Avisa a los demás que el jugador está (o dejó de estar) escribiendo en el chat.
+function setTyping(room, p, on) {
+  clearTimeout(p.typingTimer);
+  if (on) p.typingTimer = setTimeout(() => setTyping(room, p, false), TYPING_TTL);
+  else if (!p.typing) return;
+  p.typing = on;
+  broadcast(room, { t: 'typing', id: p.id, seat: p.seat, name: p.name, on }, p);
+}
+
 function viewFor(room, me) {
   const mySeat = me.seat;
   const handCounts = Array(room.mode).fill(0);
@@ -915,8 +929,22 @@ function onMessage(ws, raw) {
   switch (msg.t) {
     case 'chat': {
       const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 240);
+      setTyping(room, p, false);
       if (text) addLog(room, { kind: 'chat', ...by, text });
       return;
+    }
+    case 'typing': {
+      const now = Date.now();
+      if (msg.on && p.typing && now - (p.lastTyping || 0) < 1000) return;
+      p.lastTyping = now;
+      return setTyping(room, p, !!msg.on);
+    }
+    case 'emote': {
+      if (!seated || !EMOTES.includes(msg.k)) return;
+      const now = Date.now();
+      if (now - (p.lastEmote || 0) < EMOTE_GAP) return;
+      p.lastEmote = now;
+      return broadcast(room, { t: 'emote', seat: p.seat, k: msg.k });
     }
     case 'cur':
       if (isNum(msg.x) && isNum(msg.y)) broadcast(room, { t: 'cur', id: p.id, seat: p.seat, name: p.name, x: msg.x, y: msg.y }, p);
@@ -926,6 +954,7 @@ function onMessage(ws, raw) {
         fold(room, p.seat);
         room.seats[p.seat] = null;
       }
+      setTyping(room, p, false);
       room.players.delete(p.id);
       ws.ctx = null;
       if (room.hostId === p.id) room.hostId = room.players.keys().next().value || null;
@@ -1229,6 +1258,7 @@ wss.on('connection', (ws) => {
     if (!ctx) return;
     const p = ctx.room.players.get(ctx.pid);
     if (p && p.ws === ws) {
+      setTyping(ctx.room, p, false);
       p.ws = null;
       p.connected = false;
       sync(ctx.room);
