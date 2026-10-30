@@ -825,6 +825,10 @@ button.plate.empty:hover { color: var(--ink); background: rgba(40, 30, 20, 0.95)
 .emo.mirror { transform: scaleX(-1); }
 #menu.two-cols { grid-template-columns: 1fr 1fr; min-width: 260px; }
 #menu .menu-note { font-size: 11px; color: var(--muted); padding: 2px 4px; }
+/* Títulos de las categorías de frases, de lado a lado del menú. */
+#menu .menu-cat { grid-column: 1 / -1; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold, #f2c14e); padding: 6px 4px 1px; }
+#menu .menu-cat:first-child { padding-top: 2px; }
+#menu .call-frase { grid-column: 1 / -1; font-weight: 700; color: #2a1a06; background: var(--gold, #f2c14e); border-color: transparent; }
 
 #toast {
   position: fixed;
@@ -1258,7 +1262,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 .e-canchero .fx { top: 34%; left: 22%; font-size: calc(var(--emo) * 0.2); color: #fff; text-shadow: 0 0 6px #fff; animation: emoTwinkle 0.7s ease-in-out infinite alternate; }
 .e-arriba .emote-fig { background: radial-gradient(circle at 35% 30%, #d9eeff, #8cc8f5 60%, #3f8fd0); border-color: #fff; }
 .e-chau .emote-ico { animation: emoWave 0.4s ease-in-out infinite alternate; transform-origin: 70% 90%; }
-/* Ciervo: sacude la cabeza (con los cuernos) y mueve las orejas. */
+/* Cervatillo: mueve la cabeza y las orejas. */
 .e-ciervo .emote-fig { background: radial-gradient(circle at 35% 30%, #f1f8e2, #b9dc94 66%, #6f9f4c); }
 .emote .ciervo { width: 96%; height: 96%; overflow: visible; animation: emoDeer 1.3s ease-in-out infinite; transform-origin: 50% 70%; }
 .emote .ciervo .oreja { transform-box: fill-box; transform-origin: 100% 50%; animation: emoEar 1.3s ease-in-out infinite; }

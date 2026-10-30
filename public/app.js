@@ -35,34 +35,42 @@
   // El truco va en orden y en cada momento hay uno solo para cantar: el botón canta ese directamente.
   const TRUCO_STEPS = [['truco', 'Truco'], ['retruco', 'Retruco'], ['vale4', 'Vale cuatro']];
   const senaFace = ([emoji, mirrored]) => `<span class="emo${mirrored ? ' mirror' : ''}">${emoji}</span>`;
-  const FRASES = ['Sí', 'No', 'Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
-    'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?',
-    'Esa nació muerta', 'Calzó justito', 'Agarrate Catalina', 'Ta brava', 'Puro verso', 'Te la vi venir',
-    'Ni loco', 'Tranqui, que es larga', 'Buena, compañero', 'Cantá si sos guapo', 'La próxima es nuestra', '¡Vamo arriba!',
-    'Hoy no es tu día', 'Mirá lo que tengo', '¿Te achicaste?', 'Esa la tenía guardada', 'Bien jugada', 'Seguí participando'];
-  // Las de ponerse de acuerdo con el compañero; en el mano a mano solo quedan las de chicanear.
-  const TEAM_FRASES = new Set(['Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
-    'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?',
-    'Buena, compañero', 'La próxima es nuestra']);
+  // Frases por categoría: [título, frases, solo con compañeros]. En el mano a mano no salen las de ponerse de
+  // acuerdo con el compañero, solo las de chicanear.
+  const FRASE_GRUPOS = [
+    ['Respuestas', ['Sí', 'No', 'Voy', 'Ni loco', 'Salgo con algo', 'Tengo tantos', 'Lo complico'], false],
+    ['Llamadas', ['Vení', 'Vengan', 'Vamos al pie', 'Vamos al codo', 'Hacé primera', '¿Hago primera?', 'Gritale', 'Complicalo',
+      'Los tantos', '¿Tantos?', 'Te queda algo', '¿Qué hacemos?'], true],
+    ['Boludeadas', ['Vamo y vamo', 'Puntos bobos', 'Regalando tantos', 'Esa nació muerta', 'Calzó justito', 'Agarrate Catalina',
+      'Ta brava', 'Puro verso', 'Te la vi venir', 'Cantá si sos guapo', '¿Te achicaste?', 'Hoy no es tu día', 'Mirá lo que tengo',
+      'Esa la tenía guardada', 'Seguí participando', 'Tranqui, que es larga'], false],
+    ['Aliento', ['¡Vamo arriba!', 'Bien jugada', 'Buena, compañero', 'La próxima es nuestra'], false],
+  ];
+  const FRASES = FRASE_GRUPOS.flatMap(([, list]) => list);
+  const TEAM_FRASES = new Set([...FRASE_GRUPOS.filter(([, , team]) => team).flatMap(([, list]) => list), 'Voy', 'Salgo con algo',
+    'Tengo tantos', 'Lo complico', 'Buena, compañero', 'La próxima es nuestra']);
+  // Una frase que además canta: sale como el truco, con su texto.
+  const TRUCO_BRAVO = '¡Truco hijoeunagranputa!';
   // Reacciones rápidas: [cara, texto, nombre]. Las mismas claves que EMOTES en server.js.
   const SOL = '<svg class="sol" viewBox="-50 -50 100 100" aria-hidden="true"><g fill="#f2c14e">' +
     Array.from({ length: 16 }, (_, i) => `<path transform="rotate(${i * 22.5})" d="${i % 2 ? 'M-4-27 L0-47 L4-27' : 'M-5-27 Q-9-36 0-46 Q5-36 5-27'}"/>`).join('') +
     '<circle r="26"/></g><g fill="#8a5a12"><circle cx="-9" cy="-5" r="3.2"/><circle cx="9" cy="-5" r="3.2"/></g>' +
     '<path d="M-10 9 Q0 17 10 9" fill="none" stroke="#8a5a12" stroke-width="3" stroke-linecap="round"/></svg>';
-  // Ciervo dibujado a mano: el 🦌 de casi todos los teléfonos tiene los cuernos chiquitos y no se entiende.
-  const CIERVO_ASTA = '<path d="M-8-13 Q-14-28-30-40 M-11-21 Q-22-21-30-28 M-14-28 Q-7-36-9-47 M-22-35 Q-19-43-22-49 M-28-39 Q-37-40-45-46"/>';
-  const CIERVO_OREJA = '<g class="oreja"><ellipse cx="-22" cy="-5" rx="10" ry="4.6" transform="rotate(-24 -22 -5)" fill="#9c5f2a"/>' +
-    '<ellipse cx="-22" cy="-5" rx="6" ry="2.4" transform="rotate(-24 -22 -5)" fill="#e9bf91"/></g>';
+  // Cervatillo dibujado a mano, sin cuernos: orejas grandes, ojos grandes y manchitas en la frente.
+  const CIERVO_OREJA = '<g class="oreja"><ellipse cx="-29" cy="-17" rx="16" ry="7.5" transform="rotate(-32 -29 -17)" fill="#c27a3a" stroke="#5a3a17" stroke-width="1.6"/>' +
+    '<ellipse cx="-29" cy="-17" rx="10" ry="3.8" transform="rotate(-32 -29 -17)" fill="#f2c9a2"/></g>';
+  const CIERVO_OJO = '<ellipse cx="-9" cy="-3" rx="6.2" ry="7.6" fill="#2d1a0c"/><circle cx="-7" cy="-6" r="2.3" fill="#fff"/>' +
+    '<circle cx="-11" cy="0" r="1" fill="#fff" opacity="0.8"/><path d="M-14.5-8 l-4-3 M-15.5-5 l-4.5-1" stroke="#2d1a0c" stroke-width="1.6" stroke-linecap="round"/>' +
+    '<ellipse cx="-15" cy="9" rx="4" ry="2.4" fill="#f08f7e" opacity="0.55"/>';
   const CIERVO = '<svg class="ciervo" viewBox="-50 -50 100 100" aria-hidden="true">' +
-    `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#5a3a17" stroke-width="8">${CIERVO_ASTA}<g transform="scale(-1 1)">${CIERVO_ASTA}</g></g>` +
-    `<g stroke="#f4e4c1" stroke-width="4.6">${CIERVO_ASTA}<g transform="scale(-1 1)">${CIERVO_ASTA}</g></g></g>` +
     `${CIERVO_OREJA}<g transform="scale(-1 1)">${CIERVO_OREJA}</g>` +
-    '<path d="M-15-4 Q-16-15 0-16 Q16-15 15-4 Q14 12 9 26 Q6 36 0 37 Q-6 36-9 26 Q-14 12-15-4Z" fill="#a8692f" stroke="#5a3a17" stroke-width="1.6"/>' +
-    '<path d="M-4-12 Q0-16 4-12 Q2-6 0-4 Q-2-6-4-12Z" fill="#f4e4c1" opacity="0.85"/>' +
-    '<ellipse cy="28" rx="9.5" ry="8.5" fill="#efd4a8"/><ellipse cy="24.5" rx="5.6" ry="3.8" fill="#2d1a0c"/>' +
-    '<circle cx="-1.8" cy="23.4" r="1.2" fill="#fff" opacity="0.7"/>' +
-    '<g fill="#2d1a0c"><circle cx="-7" cy="5" r="3.4"/><circle cx="7" cy="5" r="3.4"/></g>' +
-    '<g fill="#fff"><circle cx="-6" cy="3.8" r="1.2"/><circle cx="8" cy="3.8" r="1.2"/></g></svg>';
+    '<path d="M-20-8 Q-22-27 0-28 Q22-27 20-8 Q18 10 10 24 Q5 32 0 32 Q-5 32-10 24 Q-18 10-20-8Z" fill="#c27a3a" stroke="#5a3a17" stroke-width="1.6"/>' +
+    '<path d="M-5-27 Q-1-36 2-28 Q6-33 7-26Z" fill="#c27a3a" stroke="#5a3a17" stroke-width="1.4" stroke-linejoin="round"/>' +
+    '<g fill="#f6e3c4"><circle cx="-6" cy="-19" r="2.3"/><circle cx="5" cy="-21" r="1.9"/><circle cx="1" cy="-14" r="1.5"/><circle cx="9" cy="-15" r="1.3"/></g>' +
+    `${CIERVO_OJO}<g transform="scale(-1 1)">${CIERVO_OJO}</g>` +
+    '<ellipse cy="21" rx="10.5" ry="9.5" fill="#f3dcb8"/><ellipse cy="17" rx="5.4" ry="3.6" fill="#2d1a0c"/>' +
+    '<circle cx="-1.8" cy="16" r="1.1" fill="#fff" opacity="0.7"/>' +
+    '<path d="M-3.5 25.5 Q0 28.5 3.5 25.5" fill="none" stroke="#5a3a17" stroke-width="1.5" stroke-linecap="round"/></svg>';
   const EMOTES = {
     risa: ['😂', '¡Ja ja!', 'Risa'],
     llanto: ['😭', '', 'Llanto'],
@@ -76,7 +84,7 @@
     canchero: ['😎', '', 'Canchero'],
     arriba: [SOL, '¡Vamo arriba!', 'Vamo arriba'],
     chau: ['👋', '¡Chau!', 'Chau'],
-    ciervo: [CIERVO, '', 'Ciervo'],
+    ciervo: [CIERVO, '', 'Cervatillo'],
   };
   // Las que salen solas con un canto (no están en el menú de reacciones).
   const CALL_EMOTES = { flor: ['🌺', '¡Flor!', 'Flor'] };
@@ -1542,7 +1550,12 @@
       html = '<div class="menu-note">Solo las ve tu equipo</div>' +
         Object.entries(SENAS).map(([k, sena]) => `<button class="btn sena" data-sena="${k}">${senaFace(sena)}${sena[2]}</button>`).join('');
     } else if (key === 'frases') {
-      html = FRASES.map((f, i) => (S.mode === 2 && TEAM_FRASES.has(f) ? '' : `<button class="btn" data-frase="${i}">${f}</button>`)).join('');
+      const btn = (f) => (S.mode === 2 && TEAM_FRASES.has(f) ? '' : `<button class="btn" data-frase="${FRASES.indexOf(f)}">${esc(f)}</button>`);
+      html = (canSay('truco') ? `<div class="menu-cat">Cantar</div><button class="btn call-frase" data-bravo>${TRUCO_BRAVO}</button>` : '') +
+        FRASE_GRUPOS.map(([title, list]) => {
+          const items = list.map(btn).join('');
+          return items ? `<div class="menu-cat">${title}</div>${items}` : '';
+        }).join('');
     } else if (key === 'emotes') {
       html = Object.keys(EMOTES).map((k) => `<button class="btn emo-pick" data-emote="${k}" title="${EMOTES[k][2]}" aria-label="${EMOTES[k][2]}">${emoteFace(k)}</button>`).join('');
     }
@@ -1582,6 +1595,9 @@
       closeMenu();
     } else if (b.dataset.sena) {
       send({ t: 'sena', key: b.dataset.sena });
+      closeMenu();
+    } else if ('bravo' in b.dataset) {
+      if (!needSeat()) send({ t: 'say', key: 'truco', bravo: true });
       closeMenu();
     } else if (b.dataset.frase) {
       send({ t: 'chat', text: FRASES[Number(b.dataset.frase)] });

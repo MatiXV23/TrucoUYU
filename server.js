@@ -1100,6 +1100,7 @@ function onMessage(ws, raw) {
       const why = callError(room, p.seat, msg.key);
       if (why) return send(p.ws, { t: 'error', msg: why });
       if (msg.key === 'tantos') text = `Tengo ${declareValue(room, p.seat)}`;
+      if (msg.key === 'truco' && msg.bravo) text = '¡Truco hijoeunagranputa!';
       const team = p.seat % 2;
       const pending = pendingFor(room, p.seat);
       const g = gameOf(room, p.seat);

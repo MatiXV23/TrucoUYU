@@ -10,13 +10,6 @@
   const MENU_OF = { envido: 'envido', real: 'envido', falta: 'envido', flor: 'flor' };
   const CHAT_WIN = ['¡Vamos arriba!', '¡Esa es la que va!', 'Buena, compañero', 'Así se juega'];
   const { power, isPieza, piezaRank } = window.TrucoRules;
-  // Mismo orden que el menú «Frases» de la mesa.
-  const FRASES = ['Sí', 'No', 'Vení', 'Voy', 'Vamos al pie', 'Salgo con algo', 'Vamos al codo', 'Vengan', 'Hacé primera', 'Gritale',
-    'Los tantos', 'Tengo tantos', '¿Tantos?', 'Te queda algo', 'Complicalo', 'Lo complico', '¿Hago primera?', '¿Qué hacemos?',
-    'Esa nació muerta', 'Calzó justito', 'Agarrate Catalina', 'Ta brava', 'Puro verso', 'Te la vi venir',
-    'Ni loco', 'Tranqui, que es larga', 'Buena, compañero', 'Cantá si sos guapo', 'La próxima es nuestra', '¡Vamo arriba!',
-    'Hoy no es tu día', 'Mirá lo que tengo', '¿Te achicaste?', 'Esa la tenía guardada', 'Bien jugada', 'Seguí participando'];
-
   const players = []; // por asiento: { seat, el, iframe }
   let speed = 1;
   let paused = false;
@@ -260,10 +253,14 @@
           : hand.some((c) => c.r === 1) ? 'uno' : rand() < 0.5 ? 'nada' : null;
     highlight(p.seat);
     if (!key) {
-      const i = Math.floor(rand() * FRASES.length);
+      // Una frase cualquiera de las que muestra su menú (no la que canta truco).
       click(p, '#calls [data-menu="frases"]');
-      click(p, `#menu [data-frase="${i}"]`);
-      return narrate(`${name(p.seat)}: «${FRASES[i]}»`);
+      const opts = [...p.iframe.contentDocument.querySelectorAll('#menu [data-frase]')];
+      const b = opts[Math.floor(rand() * opts.length)];
+      if (!b) return;
+      const text = b.textContent;
+      b.click();
+      return narrate(`${name(p.seat)}: «${text}»`);
     }
     click(p, '#calls [data-menu="senas"]');
     click(p, `#menu [data-sena="${key}"]`);
