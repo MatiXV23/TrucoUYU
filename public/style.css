@@ -1172,6 +1172,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 #menu .emo-pick { width: 58px; height: 58px; padding: 0; display: grid; place-items: center; text-align: center; font-size: 32px; line-height: 1; }
 #menu .emo-pick .sol { width: 40px; height: 40px; }
 #menu .emo-pick .ciervo { width: 48px; height: 48px; object-fit: contain; }
+#menu .emo-pick .nino { width: 44px; height: 44px; }
 @media (max-height: 520px) and (orientation: landscape) {
   #menu[data-key="emotes"] { grid-template-columns: repeat(6, auto); }
   #menu .emo-pick { width: 50px; height: 50px; font-size: 28px; }
@@ -1361,4 +1362,16 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
   0% { opacity: 0; transform: translateY(-10%) rotate(0); }
   15% { opacity: 1; }
   100% { opacity: 0; transform: translateY(380%) rotate(200deg); }
+}
+
+/* Muy niño: el cartel llena el círculo y dice que no moviéndose de lado a lado. */
+.e-nino .emote-fig { background: transparent; border-color: transparent; }
+.emote .nino { width: 108%; height: 108%; animation: emoNo 0.9s ease-in-out infinite; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.4)); }
+.e-nino .emote-cap { background: #c4111c; color: #fff; }
+@keyframes emoNo {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-12deg); }
+  40% { transform: rotate(10deg); }
+  60% { transform: rotate(-6deg); }
+  80% { transform: rotate(3deg); }
 }

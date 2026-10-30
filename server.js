@@ -58,7 +58,7 @@ const ENVIDO_POINTS = { envido: 2, real: 3 };
 const ENVIDO_NAMES = { envido: 'Envido', real: 'Real envido', falta: 'Falta envido' };
 const SENAS = ['p2', 'p4', 'p5', 'p11', 'p10', 'unos', 'sietes', 'tres', 'dos', 'uno', 'nada'];
 // Reacciones rápidas (las dibuja el cliente): las mandan solo los sentados, de a una cada EMOTE_GAP ms.
-const EMOTES = ['risa', 'llanto', 'bronca', 'pienso', 'aplauso', 'mate', 'truco', 'sueno', 'ojo', 'canchero', 'arriba', 'chau', 'ciervo'];
+const EMOTES = ['risa', 'llanto', 'bronca', 'pienso', 'aplauso', 'mate', 'truco', 'sueno', 'ojo', 'canchero', 'arriba', 'chau', 'ciervo', 'nino'];
 const EMOTE_GAP = 1500;
 // «Está escribiendo»: si no llega otro aviso en este tiempo, se apaga solo.
 const TYPING_TTL = 5000;

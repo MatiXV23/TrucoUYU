@@ -58,6 +58,18 @@
     '<path d="M-10 9 Q0 17 10 9" fill="none" stroke="#8a5a12" stroke-width="3" stroke-linecap="round"/></svg>';
   // El ciervo es una foto recortada, sin fondo: la cabeza de un perrito que parece un cervatillo.
   const CIERVO = '<img class="ciervo" src="/emotes/ciervo.png" alt="" draggable="false">';
+  // Cartel de «prohibido bebés», dibujado acá: dos bebés tachados.
+  const BEBE = '<circle cy="-9" r="7.2"/><circle cx="-7.2" cy="-8.4" r="2.2"/><circle cx="7.2" cy="-8.4" r="2.2"/>' +
+    '<path d="M-3-15.5 l-1-4 M0-16 v-4.5 M3-15.5 l1-4" stroke="#262626" stroke-width="1.6" stroke-linecap="round"/>' +
+    '<ellipse cy="4.5" rx="6.8" ry="7.4"/>' +
+    '<path d="M-4 0 L-14.5-4.5 M4 0 L14.5-4.5" stroke="#262626" stroke-width="3.8" stroke-linecap="round"/>' +
+    '<path d="M-4 9.5 L-11.5 13.5 M4 9.5 L11.5 13.5" stroke="#262626" stroke-width="4.4" stroke-linecap="round"/>' +
+    '<ellipse cx="-13" cy="13.2" rx="2.8" ry="3.4"/><ellipse cx="13" cy="13.2" rx="2.8" ry="3.4"/>';
+  const NINO = '<svg class="nino" viewBox="-50 -50 100 100" aria-hidden="true">' +
+    '<circle r="46" fill="#f3f3f3"/>' +
+    `<g fill="#262626"><g transform="translate(-14 -14) scale(0.95)">${BEBE}</g><g transform="translate(14 15) scale(0.95)">${BEBE}</g></g>` +
+    '<path d="M-29 21 L29-21" stroke="#c4111c" stroke-width="9"/>' +
+    '<circle r="41.5" fill="none" stroke="#c4111c" stroke-width="9"/><circle r="46.5" fill="none" stroke="#9a9a9a" stroke-width="1.4"/></svg>';
   const EMOTES = {
     risa: ['😂', '¡Ja ja!', 'Risa'],
     llanto: ['😭', '', 'Llanto'],
@@ -72,6 +84,7 @@
     arriba: [SOL, '¡Vamo arriba!', 'Vamo arriba'],
     chau: ['👋', '¡Chau!', 'Chau'],
     ciervo: [CIERVO, '', 'Cervatillo'],
+    nino: [NINO, '¡Muy niño!', 'Muy niño'],
   };
   // Las que salen solas con un canto (no están en el menú de reacciones).
   const CALL_EMOTES = { flor: ['🌺', '¡Flor!', 'Flor'] };
