@@ -73,7 +73,8 @@ function polar(r, deg) {
   return { x: r * Math.sin(rad(deg)), y: r * Math.cos(rad(deg)) };
 }
 
-// Posición del i-ésimo lugar frente a un asiento: fila de 3 cartas, la segunda fila (al mostrar) más afuera.
+// Posición del i-ésimo lugar frente a un asiento: en la primera fila va una carta por baza (1ª, 2ª y 3ª, de
+// izquierda a derecha para el que las tira) y en la segunda, más afuera, las que se muestran al final.
 function slotPos(room, seat, i) {
   const a = seatAngle(room, seat);
   const row = Math.floor(i / 3);
@@ -283,7 +284,7 @@ function turnOf(room, g) {
   return -1;
 }
 
-// Las cartas de la baza en juego. Las de bazas ya definidas quedan quietas y sin el color del dueño.
+// Las cartas de la baza en juego. Las de bazas ya definidas quedan sin el color del dueño.
 function inPlay(room) {
   const ids = new Set();
   for (const g of Object.values(room.games || {})) {
@@ -292,7 +293,7 @@ function inPlay(room) {
   return ids;
 }
 
-// La última carta que tiró cada jugador: esa la puede seguir acomodando y dar vuelta aunque la baza ya se haya definido.
+// La última carta que tiró cada jugador: esa la puede dar vuelta aunque la baza ya se haya definido.
 function lastPlayed(room) {
   const ids = new Set();
   for (const g of Object.values(room.games || {})) {
@@ -304,7 +305,6 @@ function lastPlayed(room) {
   }
   return ids;
 }
-const movable = (room, c) => inPlay(room).has(c.id) || lastPlayed(room).has(c.id);
 
 // ---------- Los tantos del envido ----------
 // Querido el envido, se dicen los tantos en orden empezando por la mano. Habla solo el equipo que va
@@ -1125,9 +1125,8 @@ function onMessage(ws, raw) {
       // Una carta por vez: si gana la baza y le toca abrir la siguiente, un doble toque no tira dos cartas.
       if (Date.now() - (p.lastPlay || 0) < 800) return send(p.ws, { t: 'error', msg: 'Una carta por vez.' });
       p.lastPlay = Date.now();
-      const pos = isNum(msg.x) && isNum(msg.y)
-        ? { x: clamp(msg.x, -1, 1), y: clamp(msg.y, -1, 1), rot: -seatAngle(room, p.seat) }
-        : freeSlot(room, p.seat, 0);
+      // Cada carta va a su lugar fijo: el de la baza que se juega.
+      const pos = slotPos(room, p.seat, Math.min(gameOf(room, p.seat).plays[p.seat] || 0, 2));
       // En los dos primeros mano a mano de la pico las muestras van tapadas.
       const forcedDown = hidesPiezas(room, p.seat) && rules.isPieza(c, room.muestraCard);
       Object.assign(c, pos, { zone: 'table', up: !!msg.up && !forcedDown, z: ++room.z });
@@ -1135,23 +1134,6 @@ function onMessage(ws, raw) {
       recordPlay(room, p, c, forcedDown);
       cutIfWon(room);
       return sync(room);
-    }
-    // Cada uno acomoda solo sus cartas de la baza en juego y la última que tiró (la carta de muestra no se mueve).
-    case 'grab': {
-      const c = findCard(room, msg.id);
-      if (!c || c.zone !== 'table' || c.seat !== p.seat || !movable(room, c)) return;
-      c.z = ++room.z;
-      return sync(room);
-    }
-    case 'mv':
-    case 'drop': {
-      const c = findCard(room, msg.id);
-      if (!c || c.zone !== 'table' || c.seat !== p.seat || !movable(room, c) || !isNum(msg.x) || !isNum(msg.y)) return;
-      c.x = clamp(msg.x, -1.05, 1.05);
-      c.y = clamp(msg.y, -1.05, 1.05);
-      if (msg.t === 'drop') return sync(room);
-      broadcast(room, { t: 'mv', id: c.id, x: c.x, y: c.y }, p);
-      return;
     }
     // Dar vuelta la última carta propia. Lo que vale en la baza se fijó al tirarla: una tapada sigue sin valer.
     case 'flip': {
