@@ -191,7 +191,29 @@ function finishDuel(room, pair) {
   room.duel.active++;
   // Un mano a mano que ya se definió mientras esperaba (sacaron a uno de la sala) se saltea.
   while (activePair(room) !== null && room.games[String(activePair(room))].result) room.duel.active++;
-  if (activePair(room) === null) endRound(room);
+  // El último lo anota endRound y sus cartas quedan en la mesa hasta que reparta el que sigue.
+  if (activePair(room) === null) return endRound(room);
+  scoreDuel(room, pair);
+  if (room.score.includes(room.target)) {
+    for (const g of Object.values(room.games)) g.cut = true;
+    endRound(room);
+  }
+}
+
+// Termina un mano a mano de la pico que no es el último: se anotan sus puntos y sus cartas vuelven al mazo
+// (tapadas, sin mostrar los tantos: los que siguen no tienen que saber qué muestras salieron).
+function scoreDuel(room, pair) {
+  const g = room.games[String(pair)];
+  if (!g || g.scored) return;
+  const { add, items } = tally(room, [g]);
+  g.scored = true;
+  addResult(room, add, items);
+  const seats = pairSeats(pair);
+  for (const c of room.cards) {
+    if (!seats.includes(c.seat) || (c.zone !== 'hand' && c.zone !== 'table')) continue;
+    Object.assign(c, { zone: 'deck', seat: -1, up: false });
+    room.deck.unshift(c);
+  }
 }
 
 const waiting = (room, seat) => activePair(room) !== null && pairOf(seat) !== activePair(room);
@@ -516,8 +538,8 @@ function resolveTricks(room, g) {
   }
 }
 
-// Se definió la mano de un ámbito. En la redonda se anotan los puntos enseguida; en la pico pasa la
-// siguiente pareja (y se anota todo junto al terminar la ronda, para no revelar nada antes de tiempo).
+// Se definió la mano de un ámbito. En la redonda se anotan los puntos enseguida; en la pico, un rato
+// después se anota ese mano a mano, se juntan sus cartas y pasa la siguiente pareja.
 // Cuando termina la ronda, las cartas quedan en la mesa hasta que reparta el que sigue.
 function decide(room, g, team, points, reason) {
   if (g.result) return;
@@ -537,14 +559,15 @@ function decide(room, g, team, points, reason) {
 }
 
 // Lo que suma cada equipo con lo que se definió de la mano (los tantos, la flor no cantada y el truco), los
-// renglones del desglose y las cartas que se muestran. No cambia nada: endRound lo anota.
-function tally(room) {
+// renglones del desglose y las cartas que se muestran. No cambia nada: endRound lo anota. En la pico, los
+// mano a mano que ya se anotaron al terminar no vuelven a contar.
+function tally(room, games = Object.values(room.games).filter((g) => !g.scored)) {
   const pico = isPico(room);
   const add = [0, 0];
   const items = [];
   const m = room.muestraCard;
   const show = []; // cartas que se muestran al final: los tantos del ganador del envido y las flores cantadas
-  for (const g of Object.values(room.games)) {
+  for (const g of games) {
     const credit = (team, pts, label, detail = null) => {
       add[team] += pts;
       items.push({ label, pts, team, detail, who: pico ? seatName(room, g.seats.find((x) => x % 2 === team)) : null });
@@ -614,10 +637,8 @@ function endRound(room) {
   if (room.scored || !room.games) return;
   room.scored = true;
   room.pending = {}; // lo que quedó sin contestar ya no cuenta
-  let { add, items, show } = tally(room);
-  // Si con esto alguno ganó el partido, lo que quedó sin jugar no hace falta mostrarlo.
-  if ([0, 1].some((t) => add[t] && room.score[t] + add[t] >= room.target)) items = items.filter((i) => i.team !== null);
-  for (const t of [0, 1]) room.score[t] = Math.min(room.target, room.score[t] + add[t]);
+  const { add, items, show } = tally(room);
+  addResult(room, add, items);
   for (const x of show) {
     const c = room.cards.find((k) => k.s === x.s && k.r === x.r);
     // Las que se jugaron tapadas se dan vuelta donde están; las que no se jugaron van a la segunda fila.
@@ -628,9 +649,16 @@ function endRound(room) {
     if (c.zone === 'deck') room.deck.splice(room.deck.indexOf(c), 1); // se fue al mazo
     Object.assign(c, freeSlot(room, x.seat, 3), { zone: 'table', seat: x.seat, up: true, z: ++room.z });
   }
+}
+
+// Suma los puntos al tanteador y deja el desglose en el chat.
+function addResult(room, add, items) {
+  // Si con esto alguno ganó el partido, lo que quedó sin jugar no hace falta mostrarlo.
+  if ([0, 1].some((t) => add[t] && room.score[t] + add[t] >= room.target)) items = items.filter((i) => i.team !== null);
+  for (const t of [0, 1]) room.score[t] = Math.min(room.target, room.score[t] + add[t]);
   const text = items.map((i) => (i.team === null ? `${i.label}${i.who ? ` (${i.who})` : ''}`
     : `${i.label} +${i.pts} ${i.who || teamNames(room, i.team)}${i.detail != null ? ` (${i.detail})` : ''}`)).join(' · ');
-  addLog(room, { kind: 'result', items, text });
+  if (items.length) addLog(room, { kind: 'result', items, text });
   for (const t of [0, 1]) if (add[t] && room.score[t] === room.target) addLog(room, { kind: 'deal', text: `¡Ganó ${teamNames(room, t)}!` });
 }
 

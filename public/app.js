@@ -43,7 +43,7 @@
       'Los tantos', '¿Tantos?', 'Te queda algo', '¿Qué hacemos?'], true],
     ['Boludeadas', ['Vamo y vamo', 'Puntos bobos', 'Regalando tantos', 'Esa nació muerta', 'Calzó justito', 'Agarrate Catalina',
       'Ta brava', 'Puro verso', 'Te la vi venir', 'Cantá si sos guapo', '¿Te achicaste?', 'Hoy no es tu día', 'Mirá lo que tengo',
-      'Esa la tenía guardada', 'Seguí participando', 'Tranqui, que es larga'], false],
+      'Esa la tenía guardada', 'Seguí participando', 'Tranqui, que es larga', 'Sos mi hijo', 'Te tengo de hijo'], false],
     ['Aliento', ['¡Vamo arriba!', 'Bien jugada', 'Buena, compañero', 'La próxima es nuestra'], false],
   ];
   const FRASES = FRASE_GRUPOS.flatMap(([, list]) => list);
