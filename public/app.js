@@ -826,10 +826,10 @@
         <div class="pts">${pts}<small>${stage}</small></div>
         ${fosforos(pts, S.target)}
         <div class="who">${who || '—'}</div>
-        <div class="adj">
+        ${seated() ? `<div class="adj">
           <button class="btn" data-score="${t}" data-d="-1" aria-label="Restar un punto">−</button>
           <button class="btn" data-score="${t}" data-d="1" aria-label="Sumar un punto">+</button>
-        </div>
+        </div>` : ''}
       </div>`;
     }).join('');
 

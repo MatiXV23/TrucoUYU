@@ -989,6 +989,8 @@ function onMessage(ws, raw) {
       }
       return sync(room);
     case 'score': {
+      // Los que miran no tocan el tanteador.
+      if (!seated) return send(ws, { t: 'error', msg: 'Para tocar el tanteador tenés que estar sentado.' });
       const team = msg.team === 1 ? 1 : 0;
       const d = clamp(Math.trunc(msg.d) || 0, -5, 5);
       const before = room.score[team];
