@@ -703,8 +703,12 @@ function deal(room, p) {
     : { all: newGame(order.slice(), mano) };
   room.scored = false;
 
+  // El mazo va al medio de la mesa, apenas corrido hacia el que reparte y a su derecha, para que con la muestra
+  // (que va a su izquierda) queden centrados y lejos de las cartas que juega el que repartió.
   const a = seatAngle(room, dealer);
-  const p0 = polar(0.2, a);
+  const c0 = polar(0.03, a);
+  const side = 0.1;
+  const p0 = { x: c0.x + Math.cos(rad(a)) * side, y: c0.y - Math.sin(rad(a)) * side };
   room.deckPos = { x: p0.x, y: p0.y, rot: -a };
   const m = room.deck.pop();
   const off = 0.07;
@@ -1253,7 +1257,7 @@ wss.on('connection', (ws) => {
       }, 15000);
     }
   });
-  send(ws, { t: 'hello', lan: lanUrls() });
+  send(ws, { t: 'hello', lan: lanUrls(), v: ASSET_VERSION });
 });
 
 setInterval(() => {

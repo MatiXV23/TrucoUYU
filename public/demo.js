@@ -108,14 +108,13 @@
   function deal(s) {
     if (Math.max(...s.score) >= s.target) return gameOver(s);
     const dealer = players.find((p) => {
-      const b = $in(p, '#dealBtn');
-      return b && !b.hidden;
+      return !!$in(p, '#hand [data-deal]');
     });
     if (!dealer) return;
     const kind = s.nextRound === 'pico' ? ' · ronda pico (de a una pareja)' : ' · ronda redonda';
     narrate(`${name(dealer.seat)} reparte${kind}.`);
     highlight(dealer.seat);
-    click(dealer, '#dealBtn');
+    click(dealer, '#hand [data-deal]');
     queue.push(() => $in(dealer, '#confirm').open && click(dealer, '#confirmOk'));
   }
 

@@ -622,6 +622,11 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 }
 #hand .empty-hand { align-self: center; color: var(--muted); font-size: 13px; text-align: center; max-width: 260px; }
 #hand .deal-here { display: grid; justify-items: center; gap: 6px; }
+/* Con cartas en la mano, el botón queda encima de ellas, centrado. */
+#hand { position: relative; }
+#hand .deal-here.over { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; width: max-content; max-width: none; }
+#hand .deal-here.over span { color: var(--ink); text-shadow: 0 1px 3px #000; }
+#hand:has(.deal-here.over) .hcard { opacity: 0.45; filter: saturate(0.6); }
 .deal-here .btn {
   min-width: 200px;
   min-height: 56px;

@@ -83,6 +83,8 @@
   // La demo local (demo.html) abre varios jugadores en la misma pestaña: cada uno llega con su
   // ?jugador=<id> y ?nombre=, y el primero con ?crear=<2|4|6> para armar la sala.
   const params = new URLSearchParams(location.search);
+  // Versión de este app.js (?v=…); si el servidor ya tiene otra, la página se recarga sola para no quedar vieja.
+  const MY_VERSION = (document.currentScript && new URL(document.currentScript.src).searchParams.get('v')) || '';
   const demoPid = /^[a-z0-9]{8,40}$/i.test(params.get('jugador') || '') ? params.get('jugador') : null;
 
   // El jugador y su sala se guardan en el navegador (localStorage): si se cierra el navegador o la app y se
@@ -193,7 +195,14 @@
 
   function handle(m) {
     switch (m.t) {
-      case 'hello': lan = m.lan || []; break;
+      case 'hello':
+        lan = m.lan || [];
+        // Después de un deploy, la página que quedó abierta (o la app instalada) se reconecta con el código viejo.
+        if (m.v && MY_VERSION && m.v !== MY_VERSION && sget('sessionStorage', 'truco.reloadFor') !== m.v) {
+          sset('sessionStorage', 'truco.reloadFor', m.v);
+          location.reload();
+        }
+        break;
       case 'state': onState(m); break;
       case 'logs': $('#log').innerHTML = ''; m.entries.forEach(addLogEntry); break;
       case 'log':
@@ -746,16 +755,16 @@
     const existing = new Map($$('.hcard', el).map((n) => [n.dataset.id, n]));
     // Sin cartas queda el aviso (o el botón de repartir) en el lugar de la mano; se rehace solo si cambia,
     // así un toque a medio hacer sobre el botón no se pierde con cada estado.
+    // El botón de repartir va grande en el medio aunque te hayan quedado cartas (queda encima de ellas;
+    // para dejarlas a la vista está «Mostrar»).
     let empty = '';
-    if (!hand.length) {
-      const { canDeal, waitMsg } = dealTurn();
-      const next = S.mode === 6 ? `próxima: ${S.nextRound === 'pico' ? 'pico' : 'redonda'}` : '';
-      if (seated() && canDeal) {
-        empty = `<div class="empty-hand deal-here"><button class="btn primary" data-deal>Repartir</button>${next ? `<span>${next}</span>` : ''}</div>`;
-      } else {
-        const msg = [!seated() ? 'Tocá un lugar libre para sentarte' : esc(waitMsg), next].filter(Boolean).join(' · ');
-        if (msg) empty = `<p class="empty-hand">${msg}</p>`;
-      }
+    const { canDeal, waitMsg } = dealTurn();
+    const next = S.mode === 6 ? `próxima: ${S.nextRound === 'pico' ? 'pico' : 'redonda'}` : '';
+    if (seated() && canDeal) {
+      empty = `<div class="empty-hand deal-here${hand.length ? ' over' : ''}"><button class="btn primary" data-deal>Repartir</button>${next ? `<span>${next}</span>` : ''}</div>`;
+    } else if (!hand.length) {
+      const msg = [!seated() ? 'Tocá un lugar libre para sentarte' : esc(waitMsg), next].filter(Boolean).join(' · ');
+      if (msg) empty = `<p class="empty-hand">${msg}</p>`;
     }
     $$('.empty-hand', el).forEach((n) => n.dataset.html !== empty && n.remove());
     hand.forEach((c, i) => {
@@ -916,8 +925,7 @@
     $('#handWrap').classList.toggle('my-turn', myTurn());
 
     const { canDeal, waitMsg } = dealTurn();
-    // Con la mano vacía el botón grande está en el medio, en el lugar de las cartas.
-    $('#dealBtn').hidden = !canDeal || !myHand().length;
+    // El de repartir está grande en el lugar de la mano (ver renderHand).
     // Terminada la mano, el que se quedó con cartas las puede mostrar hasta que se reparta.
     $('#showBtn').hidden = !on || !S.roundOver || !myHand().length;
     $('#dealInfo').hidden = canDeal || !waitMsg;
@@ -1589,7 +1597,6 @@
     }
     send({ t: 'deal' });
   };
-  $('#dealBtn').addEventListener('click', dealNow);
   $('#showBtn').addEventListener('click', () => !needSeat() && send({ t: 'show' }));
   $('#hand').addEventListener('click', (e) => {
     if (e.target.closest('[data-deal]')) dealNow();
@@ -1832,7 +1839,6 @@
 
   // App instalable (PWA): el service worker va con la misma versión que app.js, así cada deploy lo renueva.
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) {
-    const v = (document.currentScript && new URL(document.currentScript.src).searchParams.get('v')) || '';
-    addEventListener('load', () => navigator.serviceWorker.register(`/sw.js${v ? `?v=${v}` : ''}`).catch(() => {}));
+    addEventListener('load', () => navigator.serviceWorker.register(`/sw.js${MY_VERSION ? `?v=${MY_VERSION}` : ''}`).catch(() => {}));
   }
 })();
