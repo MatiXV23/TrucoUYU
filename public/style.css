@@ -521,7 +521,18 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   animation: pop 0.25s cubic-bezier(0.2, 1.6, 0.4, 1);
   pointer-events: none;
 }
-.bubble.chat { font-weight: 500; font-size: 13px; background: #f0e6d2; }
+/* El chat no se tiene que confundir con un canto (globo crema y en negrita): oscuro, en cursiva y con su 💬. */
+.bubble.chat {
+  font-weight: 500;
+  font-style: italic;
+  font-size: 13px;
+  background: rgba(16, 22, 19, 0.9);
+  color: #eef1ec;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 14px 14px 14px 4px;
+  padding: 5px 11px 5px 8px;
+}
+.bubble.chat::before { content: "💬"; font-style: normal; font-size: 0.95em; margin-right: 5px; }
 .bubble.sena { background: #26354f; color: #eaf2ff; border: 1px dashed #8fb4ff; font-weight: 600; font-size: 13px; }
 .bubble.out { opacity: 0; transition: opacity 0.4s; }
 @keyframes pop { from { transform: translate(-50%, -50%) scale(0.6); opacity: 0; } }
@@ -781,6 +792,9 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 }
 .entry.deal { color: var(--gold); font-size: 12px; border-top: 1px solid var(--line); padding-top: 4px; margin-top: 2px; }
 .entry.say .txt { font-weight: 800; }
+.entry.chat { color: #d9ddd6; }
+.entry.chat .txt { font-style: italic; }
+.entry.chat .chat-ico { font-size: 11px; margin-right: 4px; opacity: 0.85; }
 .entry.result { color: var(--gold); font-size: 12px; font-weight: 600; }
 .entry.sena { font-size: 12px; color: #b9cdf0; }
 .entry b { font-weight: 700; }
@@ -1152,6 +1166,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 #menu[data-key="emotes"] { grid-template-columns: repeat(4, auto); min-width: 0; gap: 6px; padding: 8px; }
 #menu .emo-pick { width: 58px; height: 58px; padding: 0; display: grid; place-items: center; text-align: center; font-size: 32px; line-height: 1; }
 #menu .emo-pick .sol { width: 40px; height: 40px; }
+#menu .emo-pick .ciervo { width: 46px; height: 46px; }
 @media (max-height: 520px) and (orientation: landscape) {
   #menu[data-key="emotes"] { grid-template-columns: repeat(6, auto); }
   #menu .emo-pick { width: 50px; height: 50px; font-size: 28px; }
@@ -1242,6 +1257,19 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 .e-canchero .fx { top: 34%; left: 22%; font-size: calc(var(--emo) * 0.2); color: #fff; text-shadow: 0 0 6px #fff; animation: emoTwinkle 0.7s ease-in-out infinite alternate; }
 .e-arriba .emote-fig { background: radial-gradient(circle at 35% 30%, #d9eeff, #8cc8f5 60%, #3f8fd0); border-color: #fff; }
 .e-chau .emote-ico { animation: emoWave 0.4s ease-in-out infinite alternate; transform-origin: 70% 90%; }
+/* Ciervo: sacude la cabeza (con los cuernos) y mueve las orejas. */
+.e-ciervo .emote-fig { background: radial-gradient(circle at 35% 30%, #f1f8e2, #b9dc94 66%, #6f9f4c); }
+.emote .ciervo { width: 96%; height: 96%; overflow: visible; animation: emoDeer 1.3s ease-in-out infinite; transform-origin: 50% 70%; }
+.emote .ciervo .oreja { transform-box: fill-box; transform-origin: 100% 50%; animation: emoEar 1.3s ease-in-out infinite; }
+@keyframes emoDeer {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(-11deg); }
+  30% { transform: rotate(9deg); }
+  45% { transform: rotate(-5deg); }
+  60% { transform: rotate(0) translateY(-6%); }
+  75% { transform: translateY(0); }
+}
+@keyframes emoEar { 0%, 50%, 100% { transform: rotate(0); } 60% { transform: rotate(-18deg); } 70% { transform: rotate(6deg); } }
 
 @keyframes emoSpin { to { transform: rotate(360deg); } }
 @keyframes emoLaugh { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg) translateY(-6%); } }
@@ -1316,7 +1344,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 
 /* Flor cantada: la flor se abre y caen pétalos. */
 .e-flor .emote-ico { animation: emoBloom 0.9s cubic-bezier(.2, 1.6, .4, 1) both, emoSway 2.4s ease-in-out 0.9s infinite; }
-.e-flor .fx::before { content: "🌸"; }
+.e-flor .fx::before { content: "🌺"; }
 .e-flor .fx { top: 0; font-size: calc(var(--emo) * 0.2); opacity: 0; animation: emoPetal 1.8s ease-in infinite; }
 .e-flor .fx:nth-of-type(1) { left: 6%; }
 .e-flor .fx:nth-of-type(2) { left: 30%; animation-delay: 0.45s; }
