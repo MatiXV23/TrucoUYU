@@ -773,7 +773,7 @@ function viewFor(room, me) {
   }
   return {
     t: 'state',
-    you: { id: me.id, seat: mySeat, host: canAdmin(room, me), owner: room.hostId === me.id },
+    you: { id: me.id, seat: mySeat, host: canAdmin(room, me), owner: room.hostId === me.id, left: leftSeat(room, me) },
     code: room.code,
     mode: room.mode,
     seats: room.seats.map((id) => {
@@ -800,6 +800,7 @@ function viewFor(room, me) {
     can: mySeat >= 0 && room.games && !waiting(room, mySeat) ? Object.keys(CALLS).filter((k) => !callError(room, mySeat, k)) : [],
     nextRound: nextRoundType(room),
     roundOver: !!room.games && room.scored,
+    handOpen: handOpen(room),
     score: room.score,
     target: room.target,
     picoUntil: room.picoUntil,
@@ -855,10 +856,7 @@ function onJoin(ws, msg) {
     p = { id: pid, name, ws, seat: -1, connected: true };
     room.players.set(pid, p);
     const free = room.seats.indexOf(null);
-    if (free >= 0) {
-      room.seats[free] = pid;
-      p.seat = free;
-    }
+    if (free >= 0) takeSeat(room, p, free);
     if (!room.hostId) room.hostId = pid;
     addLog(room, { kind: 'sys', text: `${name} entró a la sala.` });
   }
@@ -867,21 +865,62 @@ function onJoin(ws, msg) {
   sync(room);
 }
 
+// Las cartas de una mano son de cada lugar, no de la persona: lo repartido, las bazas, el turno, los cantos y
+// las parejas de la pico se llevan por lugar. Por eso en medio de la mano nadie de la mesa se cambia de lugar.
+// Sí se puede levantar (su lugar queda con sus cartas, como el de uno que se desconecta) y volver a ese lugar;
+// los que miran pueden tomar un lugar vacío o de un desconectado y siguen con sus cartas.
+const SEAT_LOCKED = 'No podés cambiarte de lugar en medio de la mano.';
+
+// El último lugar que dejó en esta mano (al levantarse, o porque otro tomó su lugar mientras estaba desconectado).
+const leftSeat = (room, p) => (p.left && p.left.hand === room.hand ? p.left.seat : -1);
+
+function seatLocked(room, p, seat) {
+  if (!handOpen(room)) return false;
+  if (p.seat >= 0) return true;
+  const left = leftSeat(room, p);
+  return left >= 0 && left !== seat;
+}
+
+function leaveSeat(room, p) {
+  if (p.seat < 0) return;
+  p.left = { hand: room.hand, seat: p.seat };
+  if (room.seats[p.seat] === p.id) room.seats[p.seat] = null;
+  p.seat = -1;
+}
+
+// Las cartas sin jugar de una mano terminada vuelven al mazo (tapadas).
+function toDeck(room, c) {
+  Object.assign(c, { zone: 'deck', seat: -1, up: false });
+  room.deck.unshift(c);
+}
+
+function takeSeat(room, p, seat) {
+  if (!handOpen(room)) {
+    // Entre manos, las que le sobraron a cada uno (para mostrarlas) van con él; las que dejó en el lugar nuevo
+    // otro que ya no está vuelven al mazo, así no se juntan dos manos ni se ven cartas ajenas.
+    // Las que ya están en la mesa quedan donde están, frente al lugar desde el que se jugaron.
+    const from = p.seat >= 0 ? p.seat : leftSeat(room, p) === seat ? seat : -1;
+    if (from !== seat) {
+      for (const c of room.cards) if (c.zone === 'hand' && c.seat === seat) toDeck(room, c);
+      if (from >= 0) for (const c of room.cards) if (c.zone === 'hand' && c.seat === from) c.seat = seat;
+    }
+  }
+  if (p.seat >= 0) room.seats[p.seat] = null;
+  room.seats[seat] = p.id;
+  p.seat = seat;
+}
+
 function sit(room, p, seat) {
   if (!Number.isInteger(seat) || seat < 0 || seat >= room.mode || seat === p.seat) return;
+  if (seatLocked(room, p, seat)) return send(p.ws, { t: 'error', msg: SEAT_LOCKED });
   const otherId = room.seats[seat];
   if (otherId) {
     const other = room.players.get(otherId);
     if (other && other.connected) return send(p.ws, { t: 'error', msg: 'Ese lugar está ocupado.' });
-    if (other) other.seat = -1;
+    if (other) leaveSeat(room, other);
+    room.seats[seat] = null;
   }
-  if (p.seat >= 0) {
-    // Las cartas viajan con el jugador cuando cambia de lugar.
-    for (const c of room.cards) if (c.seat === p.seat && c.zone !== 'deck') c.seat = seat;
-    room.seats[p.seat] = null;
-  }
-  room.seats[seat] = p.id;
-  p.seat = seat;
+  takeSeat(room, p, seat);
 }
 
 function setMode(room, n) {
@@ -968,11 +1007,9 @@ function onMessage(ws, raw) {
     case 'sit':
       sit(room, p, msg.seat);
       return sync(room);
+    // En medio de la mano el lugar queda con sus cartas: lo puede retomar él o tomarlo otro que esté mirando.
     case 'stand':
-      if (seated) {
-        room.seats[p.seat] = null;
-        p.seat = -1;
-      }
+      if (seated) leaveSeat(room, p);
       return sync(room);
     case 'mode':
       if (canAdmin(room, p)) setMode(room, msg.n);
