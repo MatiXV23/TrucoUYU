@@ -1171,7 +1171,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 #menu[data-key="emotes"] { grid-template-columns: repeat(4, auto); min-width: 0; gap: 6px; padding: 8px; }
 #menu .emo-pick { width: 58px; height: 58px; padding: 0; display: grid; place-items: center; text-align: center; font-size: 32px; line-height: 1; }
 #menu .emo-pick .sol { width: 40px; height: 40px; }
-#menu .emo-pick .ciervo { width: 46px; height: 46px; }
+#menu .emo-pick .ciervo { width: 48px; height: 48px; object-fit: contain; }
 @media (max-height: 520px) and (orientation: landscape) {
   #menu[data-key="emotes"] { grid-template-columns: repeat(6, auto); }
   #menu .emo-pick { width: 50px; height: 50px; font-size: 28px; }
@@ -1262,10 +1262,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 .e-canchero .fx { top: 34%; left: 22%; font-size: calc(var(--emo) * 0.2); color: #fff; text-shadow: 0 0 6px #fff; animation: emoTwinkle 0.7s ease-in-out infinite alternate; }
 .e-arriba .emote-fig { background: radial-gradient(circle at 35% 30%, #d9eeff, #8cc8f5 60%, #3f8fd0); border-color: #fff; }
 .e-chau .emote-ico { animation: emoWave 0.4s ease-in-out infinite alternate; transform-origin: 70% 90%; }
-/* Cervatillo: mueve la cabeza y las orejas. */
+/* Ciervo: la foto sale un poco del círculo y mueve la cabeza. */
 .e-ciervo .emote-fig { background: radial-gradient(circle at 35% 30%, #f1f8e2, #b9dc94 66%, #6f9f4c); }
-.emote .ciervo { width: 96%; height: 96%; overflow: visible; animation: emoDeer 1.3s ease-in-out infinite; transform-origin: 50% 70%; }
-.emote .ciervo .oreja { transform-box: fill-box; transform-origin: 100% 50%; animation: emoEar 1.3s ease-in-out infinite; }
+/* La foto termina en el cuello: se desvanece abajo para que no se vea el corte. */
+.ciervo { -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 98%); mask-image: linear-gradient(to bottom, #000 72%, transparent 98%); }
+.emote .ciervo { width: 104%; height: 104%; object-fit: contain; animation: emoDeer 1.3s ease-in-out infinite; transform-origin: 50% 80%; }
 @keyframes emoDeer {
   0%, 100% { transform: rotate(0); }
   15% { transform: rotate(-11deg); }
@@ -1274,7 +1275,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
   60% { transform: rotate(0) translateY(-6%); }
   75% { transform: translateY(0); }
 }
-@keyframes emoEar { 0%, 50%, 100% { transform: rotate(0); } 60% { transform: rotate(-18deg); } 70% { transform: rotate(6deg); } }
 
 @keyframes emoSpin { to { transform: rotate(360deg); } }
 @keyframes emoLaugh { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg) translateY(-6%); } }

@@ -56,21 +56,8 @@
     Array.from({ length: 16 }, (_, i) => `<path transform="rotate(${i * 22.5})" d="${i % 2 ? 'M-4-27 L0-47 L4-27' : 'M-5-27 Q-9-36 0-46 Q5-36 5-27'}"/>`).join('') +
     '<circle r="26"/></g><g fill="#8a5a12"><circle cx="-9" cy="-5" r="3.2"/><circle cx="9" cy="-5" r="3.2"/></g>' +
     '<path d="M-10 9 Q0 17 10 9" fill="none" stroke="#8a5a12" stroke-width="3" stroke-linecap="round"/></svg>';
-  // Cervatillo dibujado a mano, sin cuernos: orejas grandes, ojos grandes y manchitas en la frente.
-  const CIERVO_OREJA = '<g class="oreja"><ellipse cx="-29" cy="-17" rx="16" ry="7.5" transform="rotate(-32 -29 -17)" fill="#c27a3a" stroke="#5a3a17" stroke-width="1.6"/>' +
-    '<ellipse cx="-29" cy="-17" rx="10" ry="3.8" transform="rotate(-32 -29 -17)" fill="#f2c9a2"/></g>';
-  const CIERVO_OJO = '<ellipse cx="-9" cy="-3" rx="6.2" ry="7.6" fill="#2d1a0c"/><circle cx="-7" cy="-6" r="2.3" fill="#fff"/>' +
-    '<circle cx="-11" cy="0" r="1" fill="#fff" opacity="0.8"/><path d="M-14.5-8 l-4-3 M-15.5-5 l-4.5-1" stroke="#2d1a0c" stroke-width="1.6" stroke-linecap="round"/>' +
-    '<ellipse cx="-15" cy="9" rx="4" ry="2.4" fill="#f08f7e" opacity="0.55"/>';
-  const CIERVO = '<svg class="ciervo" viewBox="-50 -50 100 100" aria-hidden="true">' +
-    `${CIERVO_OREJA}<g transform="scale(-1 1)">${CIERVO_OREJA}</g>` +
-    '<path d="M-20-8 Q-22-27 0-28 Q22-27 20-8 Q18 10 10 24 Q5 32 0 32 Q-5 32-10 24 Q-18 10-20-8Z" fill="#c27a3a" stroke="#5a3a17" stroke-width="1.6"/>' +
-    '<path d="M-5-27 Q-1-36 2-28 Q6-33 7-26Z" fill="#c27a3a" stroke="#5a3a17" stroke-width="1.4" stroke-linejoin="round"/>' +
-    '<g fill="#f6e3c4"><circle cx="-6" cy="-19" r="2.3"/><circle cx="5" cy="-21" r="1.9"/><circle cx="1" cy="-14" r="1.5"/><circle cx="9" cy="-15" r="1.3"/></g>' +
-    `${CIERVO_OJO}<g transform="scale(-1 1)">${CIERVO_OJO}</g>` +
-    '<ellipse cy="21" rx="10.5" ry="9.5" fill="#f3dcb8"/><ellipse cy="17" rx="5.4" ry="3.6" fill="#2d1a0c"/>' +
-    '<circle cx="-1.8" cy="16" r="1.1" fill="#fff" opacity="0.7"/>' +
-    '<path d="M-3.5 25.5 Q0 28.5 3.5 25.5" fill="none" stroke="#5a3a17" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  // El ciervo es una foto recortada, sin fondo: la cabeza de un perrito que parece un cervatillo.
+  const CIERVO = '<img class="ciervo" src="/emotes/ciervo.png" alt="" draggable="false">';
   const EMOTES = {
     risa: ['😂', '¡Ja ja!', 'Risa'],
     llanto: ['😭', '', 'Llanto'],
