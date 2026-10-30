@@ -272,7 +272,7 @@ function newGame(seats, mano) {
 const gameOf = (room, seat) => room.games && room.games[scopeOf(room, seat)];
 const dist = (from, seat) => (seat - from + 6) % 6;
 const faltaPoints = (room) => Math.max(1, room.target - Math.max(...room.score));
-// Flor: 3 al que la tiene más alta. Contraflor querida: 6 (4 en la pico). Al resto: lo que le falta al que va
+// Flor: 3 por cada flor del equipo que tiene la más alta. Contraflor querida: 6 (4 en la pico). Al resto: lo que le falta al que va
 // ganando para terminar el partido (6 en la pico).
 const florPoints = (room, key) => (key === 'contraflor' ? (isPico(room) ? 4 : 6) : key === 'alresto' ? (isPico(room) ? 6 : faltaPoints(room)) : 3);
 const FLOR_NAMES = { flor: 'Flor', contraflor: 'Contraflor', alresto: 'Contraflor al resto' };
@@ -570,9 +570,11 @@ function tally(room) {
         const { team, key, prev } = g.florRejected;
         credit(team, florPoints(room, prev), `${FLOR_NAMES[key]} no querida`);
       } else {
-        // Con flores de los dos equipos se comparan: la más alta se lleva los 3.
+        // Con flores de los dos equipos se comparan con la más alta de cada uno, y el que gana cobra 3 por cada
+        // flor cantada de su equipo (dos compañeros con flor: 6).
         const w = winnerBy(florOf);
-        credit(w % 2, 3, 'Flor', florOf(w));
+        const n = g.flores.filter((x) => x % 2 === w % 2).length;
+        credit(w % 2, 3 * n, n > 1 ? `${n} flores` : 'Flor', florOf(w));
       }
     } else if (g.envido && g.envido.status !== 'pending') {
       const keys = g.envido.chain.map((c) => c.key);
