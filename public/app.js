@@ -369,6 +369,10 @@
 
   function renderSeats() {
     const mySeat = S.you.seat;
+    // En el celular, qué tan de cerca se ve la mesa (ver style.css): con cartas mostradas al final de la mano, un poco menos.
+    const shown = new Set(S.cards.filter((c) => c.zone === 'table' && c.seat >= 0 && Math.hypot(c.x, c.y) > PLAY_R[S.mode] + 0.07).map((c) => c.seat));
+    tableEl.dataset.n = S.mode;
+    tableEl.classList.toggle('shown', shown.size > 0);
     // En pantallas angostas la mesa ocupa todo el ancho: los carteles de los costados se acercan al centro para no cortarse.
     // Lo mismo arriba y abajo cuando la mesa ocupa todo el alto (celular acostado).
     const half = (tableEl.offsetWidth || 2) / 2;
@@ -412,14 +416,121 @@
     }
     $('#seats').innerHTML = html;
     // Si con sus cartas y marcas un cartel igual se sale de la pantalla (celular acostado, 6 en la mesa), se corre para adentro.
+    // Y si así queda encima de las cartas que jugó ese lugar (en el celular la mesa se ve de cerca), se corre al costado.
     const box = wrap.getBoundingClientRect();
-    for (const el of $$('#seats .seat')) {
-      const r = el.getBoundingClientRect();
-      const dx = Math.max(0, box.left + 4 - r.left) - Math.max(0, r.right - box.right + 4);
-      const dy = Math.max(0, box.top + 6 - r.top) - Math.max(0, r.bottom - box.bottom + 4);
-      if (dx || dy) el.style.translate = `${dx}px ${dy}px`;
+    const t = tableEl.getBoundingClientRect();
+    const inside = (r) => [
+      Math.max(0, box.left + 4 - r.left) - Math.max(0, r.right - box.right + 4),
+      Math.max(0, box.top + 6 - r.top) - Math.max(0, r.bottom - box.bottom + 4),
+    ];
+    const els = $$('#seats .seat');
+    const zones = els.map((_, k) => tricksBoxes(k, t, shown.has(k)));
+    zones.push({ main: deckBox(t), show: NONE }); // el mazo y la muestra tampoco se tapan
+    const rects = els.map((el) => el.getBoundingClientRect());
+    const plates = rects.map((r) => shift(r, ...inside(r)));
+    const moves = rects.map(() => [0, 0]);
+    // Dos vueltas: en la segunda cada uno ya sabe dónde quedaron los demás.
+    for (let pass = 0; pass < 2; pass++) {
+      rects.forEach((r, k) => {
+        moves[k] = dodgeTricks(k, r, zones, plates, inside);
+        plates[k] = shift(r, ...moves[k]);
+      });
     }
+    els.forEach((el, k) => {
+      const [dx, dy] = moves[k];
+      el._dodge = [dx, dy];
+      if (dx || dy) el.style.translate = `${dx}px ${dy}px`;
+    });
     $$('#seats .turn-arrow').forEach(placeArrow);
+  }
+
+  // En el celular la mesa se ve de cerca y no entra entera (ver style.css).
+  const cropped = () => {
+    const wrap = $('#tableWrap');
+    return tableEl.offsetWidth > wrap.clientWidth + 1 || tableEl.offsetHeight > wrap.clientHeight + 1;
+  };
+  const shift = (r, dx, dy) => ({ left: r.left + dx, right: r.right + dx, top: r.top + dy, bottom: r.bottom + dy });
+  const bounds = (a, b) => ({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) });
+  const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  // Dónde caen las cartas jugadas frente a cada lugar (radios como PLAY_R del servidor, más medio largo de carta):
+  // la fila de las bazas y, más afuera, la de «Mostrar» (solo si ya hay cartas ahí). En pantalla, como rectángulos derechos.
+  const PLAY_R = { 2: 0.42, 4: 0.5, 6: 0.52 };
+  const NONE = { left: 0, right: 0, top: 0, bottom: 0 };
+  function tricksBoxes(seat, t, shown) {
+    const a = rad(seatAngle(seat) - myAngle());
+    const u = { x: Math.sin(a), y: Math.cos(a) };
+    const v = { x: Math.cos(a), y: -Math.sin(a) };
+    const R = PLAY_R[S.mode];
+    const rect = (r0, r1) => {
+      const xs = [];
+      const ys = [];
+      for (const r of [r0, r1]) {
+        for (const s of [-0.23, 0.23]) {
+          xs.push(t.left + ((1 + u.x * r + v.x * s) / 2) * t.width);
+          ys.push(t.top + ((1 + u.y * r + v.y * s) / 2) * t.height);
+        }
+      }
+      return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+    };
+    return { main: rect(R - 0.12, R + 0.12), show: shown ? rect(R + 0.12, R + 0.25) : NONE, u, v };
+  }
+  // El mazo con la muestra al costado (ver renderDeck y #deck .muestra-card), girados como el mazo.
+  function deckBox(t) {
+    const w = S.deckCount ? $('#deck').offsetWidth || ($('.tcard') || {}).offsetWidth : 0;
+    if (!w) return NONE;
+    const p = toScreen(S.deckPos.x, S.deckPos.y);
+    const cx = t.left + ((1 + p.x) / 2) * t.width;
+    const cy = t.top + ((1 + p.y) / 2) * t.height;
+    const a = rad(S.deckPos.rot + myAngle());
+    const xs = [];
+    const ys = [];
+    for (const x of [-1.85 * w - 10, 0.5 * w]) {
+      for (const y of [-1.04 * w, 1.04 * w]) {
+        xs.push(cx + x * Math.cos(a) - y * Math.sin(a));
+        ys.push(cy + x * Math.sin(a) + y * Math.cos(a));
+      }
+    }
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  }
+  // Si el cartel tapa las cartas de su lugar, se corre a lo largo del borde de la mesa: de las posiciones que
+  // entran en la pantalla, la que menos tapa (cartas de cualquier lugar, las de las bazas más que las mostradas,
+  // y sobre todo otros carteles). A igual costo, la que menos se mueve, hacia afuera de la mesa si está en
+  // diagonal o hacia su derecha (mirando desde su lugar).
+  function dodgeTricks(seat, r, zones, plates, inside) {
+    const [ix, iy] = inside(r);
+    const base = shift(r, ix, iy);
+    const own = zones[seat];
+    const cost = (q) => zones.reduce((s, z, k) => s + 2 * overlap(q, z.main) + overlap(q, z.show) + (k === seat || !plates[k] ? 0 : 4 * overlap(q, plates[k])), 0);
+    const deck = zones[zones.length - 1].main;
+    if (!overlap(base, own.main) && !overlap(base, own.show) && !overlap(base, deck)) return [ix, iy];
+    const vertical = Math.abs(own.u.x) > Math.abs(own.u.y);
+    const out = vertical ? own.u.y : own.u.x;
+    const side = vertical ? own.v.y : own.v.x;
+    const dir = Math.abs(out) > 0.1 ? Math.sign(out) : Math.sign(side) || 1;
+    const [a0, a1] = vertical ? [base.top, base.bottom] : [base.left, base.right];
+    const moves = [0];
+    for (const z of own.show === NONE ? [own.main] : [own.main, bounds(own.main, own.show)]) {
+      const [lo, hi] = vertical ? [z.top, z.bottom] : [z.left, z.right];
+      moves.push(dir > 0 ? hi + 4 - a0 : lo - 4 - a1, dir > 0 ? lo - 4 - a1 : hi + 4 - a0);
+    }
+    // También pegado a los otros carteles, por si no hay lugar libre y conviene tapar un poco las cartas
+    // (sin irse más lejos que lo que hace falta para destapar las suyas).
+    const far = Math.max(...moves.map(Math.abs));
+    plates.forEach((p, k) => {
+      if (k === seat) return;
+      for (const m of vertical ? [p.bottom + 4 - a0, p.top - 4 - a1] : [p.right + 4 - a0, p.left - 4 - a1]) if (Math.abs(m) <= far) moves.push(m);
+    });
+    let best = null;
+    for (const m of moves) {
+      const q0 = vertical ? shift(base, 0, m) : shift(base, m, 0);
+      const [fx, fy] = inside(q0);
+      const q = shift(q0, fx, fy);
+      const c = cost(q);
+      const d = [q.left - r.left, q.top - r.top];
+      const len = Math.abs(d[0]) + Math.abs(d[1]);
+      if (!best || c < best.c - 1 || (Math.abs(c - best.c) <= 1 && len < best.len - 1)) best = { c, len, d };
+    }
+    return best.d;
   }
 
   // Flecha que señala al que le toca: va del lado del centro de la mesa y apunta a su cartel.
@@ -936,13 +1047,30 @@
     el.style.left = pct(p.x);
     el.style.top = pct(p.y);
     layer.appendChild(el);
-    // En una pantalla angosta el globo de los lugares de los costados se salía: se corre para adentro.
     const t = tableEl.getBoundingClientRect();
     const box = $('#tableWrap').getBoundingClientRect();
-    const cx = t.left + ((1 + p.x) / 2) * t.width;
-    const half = el.offsetWidth / 2;
-    const dx = Math.max(0, box.left + 4 - (cx - half)) - Math.max(0, cx + half - box.right + 4);
-    if (dx) el.style.translate = `${dx}px 0`;
+    const seatEl = $('#seats').children[seat];
+    if (cropped() && seatEl) {
+      // En el celular el globo va pegado al cartel, que se corrió para no tapar sus cartas: del lado al que se
+      // corrió o, si no, del lado del centro de la mesa.
+      const g = seatEl.getBoundingClientRect();
+      const w = el.offsetWidth / 2;
+      const h = el.offsetHeight / 2;
+      const dy = (seatEl._dodge || [0, 0])[1];
+      let up = dy ? dy < 0 : g.top + g.bottom > t.top + t.bottom;
+      // Si de ese lado no entra en la pantalla, del otro.
+      if (up ? g.top - 8 - 2 * h < box.top + 6 : g.bottom + 8 + 2 * h > box.bottom - 4) up = !up;
+      const cx = clamp((g.left + g.right) / 2, box.left + 4 + w, box.right - 4 - w);
+      const cy = clamp(up ? g.top - 4 - h : g.bottom + 4 + h, box.top + 6 + h, box.bottom - 4 - h);
+      el.style.left = `${cx - t.left}px`;
+      el.style.top = `${cy - t.top}px`;
+    } else {
+      // En una pantalla angosta el globo de los lugares de los costados se salía: se corre para adentro.
+      const cx = t.left + ((1 + p.x) / 2) * t.width;
+      const half = el.offsetWidth / 2;
+      const dx = Math.max(0, box.left + 4 - (cx - half)) - Math.max(0, cx + half - box.right + 4);
+      if (dx) el.style.translate = `${dx}px 0`;
+    }
     // Mientras habla, la flecha de turno se esconde para no quedar debajo del globito.
     const talking = (on) => $('#seats').children[seat]?.classList.toggle('talking', on);
     talking(true);
@@ -1221,9 +1349,14 @@
 
   // ---------- Arrastre de la mano a la mesa ----------
 
+  // En el celular la mesa es más grande que la pantalla: lo que queda fuera de la vista (debajo de la mano) no cuenta.
+  function inView(e) {
+    const b = $('#tableWrap').getBoundingClientRect();
+    return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+  }
   function overTable(e) {
     const w = clientToWorld(e.clientX, e.clientY);
-    return Math.hypot(w.x, w.y) < 0.9;
+    return Math.hypot(w.x, w.y) < 0.9 && inView(e);
   }
 
   document.addEventListener('pointerdown', (e) => {
@@ -1305,7 +1438,7 @@
     const now = performance.now();
     if (now - lastCursorSend < 70) return;
     const r = tableEl.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom || !inView(e)) return;
     lastCursorSend = now;
     const w = clientToWorld(e.clientX, e.clientY);
     send({ t: 'cur', x: +w.x.toFixed(3), y: +w.y.toFixed(3) });
