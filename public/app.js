@@ -63,10 +63,13 @@
     arriba: [SOL, '¡Vamo arriba!', 'Vamo arriba'],
     chau: ['👋', '¡Chau!', 'Chau'],
   };
+  // Las que salen solas con un canto (no están en el menú de reacciones).
+  const CALL_EMOTES = { flor: ['🌸', '¡Flor!', 'Flor'] };
+  const emoteOf = (k) => EMOTES[k] || CALL_EMOTES[k];
   // Adornos de algunas reacciones (lágrimas, vapor, zetas, chispas…).
-  const EMOTE_FX = { llanto: 2, mate: 3, sueno: 3, pienso: 1, aplauso: 3, truco: 2, canchero: 1 };
+  const EMOTE_FX = { flor: 4, llanto: 2, mate: 3, sueno: 3, pienso: 1, aplauso: 3, truco: 2, canchero: 1 };
   const EMOTE_GAP = 1500;
-  const emoteFace = (k) => (EMOTES[k][0].startsWith('<') ? EMOTES[k][0] : `<span class="emote-ico">${EMOTES[k][0]}</span>`);
+  const emoteFace = (k) => (emoteOf(k)[0].startsWith('<') ? emoteOf(k)[0] : `<span class="emote-ico">${emoteOf(k)[0]}</span>`);
 
   // ---------- Preferencias y almacenamiento ----------
 
@@ -98,7 +101,7 @@
     sound: demoPid ? params.get('sonido') === '1' : sget('localStorage', 'truco.sound') !== '0',
     helper: sget('localStorage', 'truco.helper') !== '0',
     tucked: sget('localStorage', 'truco.tucked') === '1',
-    target: sget('localStorage', 'truco.target') === '40' ? 40 : 30, // a cuántos se juega en las salas que creás
+    target: [20, 30, 40, 50, 60].includes(Number(sget('localStorage', 'truco.target'))) ? Number(sget('localStorage', 'truco.target')) : 30, // a cuántos se juega en las salas que creás
   };
   let pendingCreate = 0;
 
@@ -202,7 +205,12 @@
           if (!(m.entry.seat >= 0 && S && m.entry.seat === S.you.seat)) countUnread();
         }
         break;
-      case 'say': showBubble(m.seat, m.text, 'say'); sfx('call'); break;
+      case 'say':
+        // La flor (y la contraflor) sale como una reacción grande, con su florcita.
+        if (['flor', 'contraflor', 'alresto'].includes(m.key)) showEmote(m.seat, 'flor', esc(m.text));
+        else showBubble(m.seat, m.text, 'say');
+        sfx('call');
+        break;
       case 'sena': onSena(m); break;
       case 'emote': showEmote(m.seat, m.k); break;
       case 'typing': onTyping(m); break;
@@ -1095,11 +1103,12 @@
   }
 
   // Reacción grande y animada sobre el lugar del que la mandó.
-  function showEmote(seat, k) {
-    if (!S || !EMOTES[k] || !(seat >= 0) || seat >= S.mode) return;
+  function showEmote(seat, k, text) {
+    if (!S || !emoteOf(k) || !(seat >= 0) || seat >= S.mode) return;
     const layer = $('#bubbles');
     layer.querySelector(`[data-emote-seat="${seat}"]`)?.remove();
-    const [, caption, name] = EMOTES[k];
+    const [, cap, name] = emoteOf(k);
+    const caption = text || cap;
     const el = document.createElement('div');
     el.className = `emote e-${k}`;
     el.dataset.emoteSeat = seat;
@@ -1118,7 +1127,7 @@
     const half = el.offsetWidth / 2;
     const dx = Math.max(0, box.left + 4 - (cx - half)) - Math.max(0, cx + half - box.right + 4);
     if (dx) el.style.translate = `${dx}px 0`;
-    sfx('emote');
+    if (!text) sfx('emote');
     clearTimeout(emoteTimers.get(seat));
     emoteTimers.set(seat, setTimeout(() => {
       el.classList.add('out');
@@ -1671,7 +1680,7 @@
     $('#matchSet').hidden = !S.you.host;
     $('#resetScoreBtn').hidden = !S.you.host;
     $$('#modeSeg .btn').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) === S.mode));
-    $$('#targetSeg .btn').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === S.target));
+    $('#targetSel').value = S.target;
     $('#picoSet').hidden = S.mode !== 6;
     const range = $('#picoRange');
     if (!picoDrag) {
@@ -1709,12 +1718,7 @@
     send({ t: 'mode', n });
     $('#settings').close();
   });
-  $('#targetSeg').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-v]');
-    if (!b) return;
-    send({ t: 'target', v: Number(b.dataset.v) });
-    $('#settings').close();
-  });
+  $('#targetSel').addEventListener('change', (e) => send({ t: 'target', v: Number(e.target.value) }));
   $('#picoRange').addEventListener('input', (e) => {
     picoDrag = true;
     $('#picoOut').textContent = picoLabel(Number(e.target.value), S.target);
@@ -1799,15 +1803,11 @@
     const name = requireName();
     if (name) send({ t: 'join', create: true, mode: Number(b.dataset.mode), target: prefs.target, name, pid });
   }));
-  const showCreateTarget = () => $$('#createTarget .btn').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === prefs.target));
-  $('#createTarget').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-v]');
-    if (!b) return;
-    prefs.target = Number(b.dataset.v);
+  $('#createTarget').value = prefs.target;
+  $('#createTarget').addEventListener('change', (e) => {
+    prefs.target = Number(e.target.value);
     sset('localStorage', 'truco.target', String(prefs.target));
-    showCreateTarget();
   });
-  showCreateTarget();
 
   // Con ?sala=XXXX en el enlace se completa el código; si estabas en esa sala (o en alguna, al abrir la página sin
   // enlace) y cerraste o recargaste, se vuelve a entrar sola.

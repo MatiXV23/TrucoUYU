@@ -27,7 +27,7 @@ const SUITS = ['o', 'c', 'e', 'b'];
 const SUIT_NAMES = { o: 'oro', c: 'copa', e: 'espada', b: 'basto' };
 const RANKS = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12];
 const MODES = [2, 4, 6];
-const TARGETS = [30, 40];
+const TARGETS = [20, 30, 40, 50, 60];
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 500;
 
 const CALLS = {

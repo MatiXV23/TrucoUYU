@@ -48,9 +48,7 @@
       <section class="lobby-block" id="createBlock">
         <div class="create-head">
           <h2 id="createTitle">Crear una sala</h2>
-          <div class="seg" id="createTarget" role="group" aria-label="Puntos de la partida">
-            <button class="btn" data-v="30">A 30</button><button class="btn" data-v="40">A 40</button>
-          </div>
+          <select id="createTarget" class="select" aria-label="Puntos de la partida"><option value="20">A 20</option><option value="30">A 30</option><option value="40">A 40</option><option value="50">A 50</option><option value="60">A 60</option></select>
         </div>
         <div class="modes">
           <button class="btn mode" data-mode="2"><b>2</b><span class="mode-text"><strong>Mano a mano</strong><small>2 jugadores</small></span></button>
@@ -200,9 +198,7 @@
         </div>
         <div class="set-row">
           <span>Se juega a</span>
-          <div class="seg" id="targetSeg">
-            <button class="btn" data-v="30">30</button><button class="btn" data-v="40">40</button>
-          </div>
+          <select id="targetSel" class="select" aria-label="Puntos de la partida"><option value="20">A 20</option><option value="30">A 30</option><option value="40">A 40</option><option value="50">A 50</option><option value="60">A 60</option></select>
         </div>
         <div id="picoSet" hidden>
           <div class="set-row">
