@@ -38,6 +38,7 @@ const CALLS = {
   contraflor: '¡Contraflor!',
   alresto: '¡Contraflor al resto!',
   tiene: 'Tiene',
+  paso: 'Paso',
   truco: '¡Truco!',
   retruco: '¡Quiero retruco!',
   vale4: '¡Quiero vale cuatro!',
@@ -235,14 +236,17 @@ function answerable(room, seat) {
   return null;
 }
 
-// Una flor cantada espera que cada jugador del otro equipo que todavía no tiró en la primera (ni cantó
-// envido) conteste: "tiene" (se la cede) o, si también tiene flor, flor, contraflor o contraflor al resto. Devuelve esa flor si a este jugador le falta contestar.
+// Una flor cantada espera que contesten los demás de la mano que todavía no tiraron en la primera (ni
+// cantaron envido ni la flor): en una redonda, toda la mesa (los compañeros también pueden cantar la suya);
+// en una pico, el rival del mano a mano. Se contesta con flor (o, a una flor del rival, contraflor o
+// contraflor al resto) o pasando: «Tiene» los del otro equipo, «Paso» los compañeros. Así contestan todos,
+// tengan flor o no, y no se sabe quién la tiene. Devuelve esa flor si a este jugador le falta contestar.
 function florToAnswer(room, seat) {
   const call = pendingFor(room, seat).envido;
   return call && call.key === 'flor' && call.waiting.includes(seat) ? call : null;
 }
 
-// Los que tienen que contestar el canto pendiente de una mano (a la flor, los que todavía no dijeron «tiene»).
+// Los que tienen que contestar el canto pendiente de una mano (a la flor, los que todavía no contestaron).
 function answerers(room, g) {
   const pending = pendingFor(room, g.seats[0]);
   const call = pending.envido || pending.truco;
@@ -421,32 +425,42 @@ function callError(room, seat, key) {
   if (key === 'flor') {
     if (!hasFlor()) return 'No tenés flor.';
     if (g.flores.includes(seat)) return 'Ya cantaste flor.';
-    if (g.ceded.includes(seat)) return 'Ya dijiste que tiene.';
+    if (g.ceded.includes(seat)) return 'Ya contestaste la flor sin cantarla.';
     if (g.contra || g.florRejected) return 'La flor ya se jugó.';
     if (g.tricks.length) return 'La flor se canta en la primera.';
     if (g.plays[seat]) return 'La flor se canta antes de tirar la primera carta.';
     if (g.sangEnvido.includes(seat)) return 'Cantaste envido: la flor se cantaba en su lugar.';
     if (g.envido && g.envido.status !== 'pending') return 'El envido ya se jugó.';
     // En tu turno, para contestar una flor, o mientras hay un envido sin contestar (de cualquier equipo):
-    // la flor lo anula.
-    const answering = florToAnswer(room, seat) || (pending.envido && pending.envido.key !== 'flor');
+    // la flor lo anula. Con una flor (o una contraflor) sin contestar, solo los que la contestan.
+    const answering = florToAnswer(room, seat) || (pending.envido && ENVIDO_NAMES[pending.envido.key]);
+    if (!answering && pending.envido) return 'Esperá la respuesta.';
     if (!answering && turnOf(room, g) !== seat) return 'La flor se canta en tu turno.';
     return null;
   }
-  if (key === 'tiene') return florToAnswer(room, seat) ? null : 'No hay ninguna flor para contestar.';
+  // Pasar la flor: «Tiene» a la flor del otro equipo, «Paso» a la de un compañero (solo en la redonda).
+  if (key === 'tiene' || key === 'paso') {
+    const call = florToAnswer(room, seat);
+    if (!call) return 'No hay ninguna flor para contestar.';
+    return (call.team === team) === (key === 'paso') ? null : 'No se puede cantar eso.';
+  }
   if (key === 'contraflor' || key === 'alresto') {
     if (!rivalFlor()) return 'Solo se contesta una flor del rival.';
     if (!hasFlor()) return 'No tenés flor.';
-    if (g.ceded.includes(seat)) return 'Ya dijiste que tiene.';
+    if (g.ceded.includes(seat)) return 'Ya contestaste la flor sin cantarla.';
     if (g.contra || g.florRejected) return 'La contraflor ya se jugó.';
     // Contestar con contraflor es cantar la flor propia: si ya tiró en la primera sin cantarla, la perdió.
     if (!g.flores.includes(seat) && g.plays[seat]) return 'La flor se canta antes de tirar la primera carta.';
     if (!g.flores.includes(seat) && g.sangEnvido.includes(seat)) return 'Cantaste envido: la flor se cantaba en su lugar.';
     const call = pending.envido;
-    if (call && call.team === team) return 'Esperá la respuesta.';
+    // A una flor sin contestar la suben solo los que la contestan (también un compañero del que la cantó,
+    // si ya cantaron flor en el otro equipo); el resto espera que terminen.
+    const answering = florToAnswer(room, seat);
+    if (call && call.key === 'flor' && !answering) return 'Esperá que contesten la flor.';
+    if (call && call.team === team && !answering) return 'Esperá la respuesta.';
     if (key === 'contraflor' && call && call.key !== 'flor') return 'Ya cantaron contraflor.';
     if (key === 'alresto' && call && call.key === 'alresto') return 'Ya cantaron contraflor al resto.';
-    if (!(call && call.team !== team) && turnOf(room, g) !== seat) return 'La contraflor se canta en tu turno.';
+    if (!call && turnOf(room, g) !== seat) return 'La contraflor se canta en tu turno.';
     return null;
   }
   if (TRUCO_POINTS[key]) {
@@ -1119,17 +1133,21 @@ function onMessage(ws, raw) {
         }
       } else if (msg.key === 'flor') {
         g.flores.push(p.seat);
-        if (florToAnswer(room, p.seat)) {
-          pending.envido = null; // contestar flor con flor: se comparan y no hace falta que contesten los demás
-        } else if (!pending.envido || pending.envido.key !== 'flor') {
-          // La flor anula el envido, y ahora todo el otro equipo tiene que contestarla.
-          // La contestan solo los que todavía no tiraron en la primera ni cantaron envido: tuvieron su momento
-          // de cantar flor (con flor, se canta en lugar del envido). Si no queda nadie, queda sin respuesta.
+        const call = florToAnswer(room, p.seat);
+        if (call) {
+          // Contestar flor con flor: queda cantada (al final se comparan) y siguen contestando los demás.
+          call.waiting = call.waiting.filter((x) => x !== p.seat);
+          if (!call.waiting.length) pending.envido = null;
+        } else {
+          // La flor anula el envido, y ahora la contestan todos los demás de la mano (en la pico, el rival).
+          // Solo los que todavía no tiraron en la primera ni cantaron envido: tuvieron su momento de cantar
+          // flor (con flor, se canta en lugar del envido). Si no queda nadie, queda sin respuesta.
           g.envido = null;
-          const waiting = g.seats.filter((x) => x % 2 !== team && !g.folded.includes(x) && !g.plays[x] && !g.sangEnvido.includes(x));
+          const waiting = g.seats.filter((x) => x !== p.seat && (!isPico(room) || x % 2 !== team) && !g.folded.includes(x)
+            && !g.plays[x] && !g.sangEnvido.includes(x) && !g.flores.includes(x) && !g.ceded.includes(x));
           pending.envido = waiting.length ? { key: 'flor', seat: p.seat, team, text, waiting } : null;
         }
-      } else if (msg.key === 'tiene') {
+      } else if (msg.key === 'tiene' || msg.key === 'paso') {
         const call = pending.envido;
         g.ceded.push(p.seat);
         call.waiting = call.waiting.filter((x) => x !== p.seat);

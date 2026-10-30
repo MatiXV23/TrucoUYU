@@ -954,16 +954,17 @@
     $('#dealInfo').textContent = waitMsg;
 
     // Quiero / No quiero solo aparecen si el rival cantó algo que todavía no se respondió
-    // (en una pico, solo dentro de tu mano a mano). A la flor se le contesta «Tiene», cada uno del otro equipo.
+    // (en una pico, solo dentro de tu mano a mano). A la flor contestan todos los que esperan (en la redonda,
+    // también los compañeros): flor, o pasar con «Tiene» (a la del otro equipo) o «Paso» (a la de un compañero).
     const pending = myPending();
-    const toAnswer = on ? pending.find((c) => c.team !== teamOf(S.you.seat) && (c.key !== 'flor' || c.waiting.includes(S.you.seat))) : null;
-    for (const key of ['quiero', 'noquiero', 'tiene']) $(`#calls [data-say="${key}"]`).hidden = !canSay(key);
+    const toAnswer = on ? pending.find((c) => (c.key === 'flor' ? c.waiting.includes(S.you.seat) : c.team !== teamOf(S.you.seat))) : null;
+    for (const key of ['quiero', 'noquiero', 'tiene', 'paso']) $(`#calls [data-say="${key}"]`).hidden = !canSay(key);
     const shown = toAnswer || pending[0];
     const info = $('#pendingInfo');
     info.classList.toggle('mine', !!toAnswer);
     if (shown) {
       info.textContent = toAnswer
-        ? `${seatName(shown.seat)} cantó ${shown.text} — ${shown.key === 'flor' ? '¿tiene?' : '¿querés?'}`
+        ? `${seatName(shown.seat)} cantó ${shown.text} — ${shown.key !== 'flor' ? '¿querés?' : shown.team === teamOf(S.you.seat) ? '¿tenés flor?' : '¿tiene?'}`
         : `Esperando respuesta: ${shown.text}`;
     } else if (myDeclare()) {
       const d = myDeclare();
