@@ -403,11 +403,12 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 .plate.empty {
   border-style: dashed;
   color: var(--muted);
-  cursor: pointer;
+  cursor: default;
   font: inherit;
   font-weight: 600;
 }
-.plate.empty:hover { color: var(--ink); background: rgba(40, 30, 20, 0.95); }
+button.plate.empty { cursor: pointer; }
+button.plate.empty:hover { color: var(--ink); background: rgba(40, 30, 20, 0.95); }
 .badges { display: flex; gap: 4px; }
 .badge {
   font: 700 10px system-ui, sans-serif;

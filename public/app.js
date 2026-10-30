@@ -361,6 +361,9 @@
   // el que tiene que tirar.
   const turnSeats = () => Object.values(S.games || {}).flatMap((g) => (g.declare ? [g.declare.speaker] : g.answer.length ? g.answer : [g.turn])).filter((t) => t >= 0);
   const handOpen = () => Object.values(S.games || {}).some((g) => !g.decided);
+  // En medio de la mano (hasta que se anota) el servidor no deja cambiarse de lugar: solo los que miran toman
+  // un lugar, y el que se levantó vuelve solo al suyo.
+  const canSit = (k) => !S.handOpen || (S.you.seat < 0 && (S.you.left == null || S.you.left < 0 || S.you.left === k));
   const myTurn = () => seated() && Object.values(S.games || {}).some((g) => !g.declare && g.turn === S.you.seat) && !myPending().length;
   // Los tantos que se están diciendo en mi ámbito (o null).
   const myDeclare = () => (S.games && S.games[myScope()] && S.games[myScope()].declare) || null;
@@ -444,10 +447,14 @@
       const crown = first.has(k) ? '<span class="first" title="Ganó la primera">👑 1era</span>' : '';
       if (s && s.connected) {
         inner += `<div class="plate" style="--team:${team}"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span>${crown}${TYPING_DOTS}</div>`;
-      } else if (s) {
+      } else if (s && canSit(k)) {
         inner += `<button class="plate" style="--team:${team}" data-sit="${k}" title="Ocupar este lugar (se queda con sus cartas)"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span>${crown}${TYPING_DOTS}</button>`;
-      } else {
+      } else if (s) {
+        inner += `<div class="plate" style="--team:${team}"><span class="dot" style="background:${SEAT_COLORS[k]}"></span><span class="name">${esc(s.name)}</span>${crown}${TYPING_DOTS}</div>`;
+      } else if (canSit(k)) {
         inner += `<button class="plate empty" style="--team:${team}" data-sit="${k}">${mySeat >= 0 ? 'Cambiarme acá' : 'Sentarme acá'}</button>`;
+      } else {
+        inner += `<div class="plate empty" style="--team:${team}">Lugar libre</div>`;
       }
       html += `<div class="${cls}" style="left:${pct(pos.x)};top:${pct(pos.y)}">${inner}</div>`;
     }
