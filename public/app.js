@@ -49,6 +49,20 @@
     Array.from({ length: 16 }, (_, i) => `<path transform="rotate(${i * 22.5})" d="${i % 2 ? 'M-4-27 L0-47 L4-27' : 'M-5-27 Q-9-36 0-46 Q5-36 5-27'}"/>`).join('') +
     '<circle r="26"/></g><g fill="#8a5a12"><circle cx="-9" cy="-5" r="3.2"/><circle cx="9" cy="-5" r="3.2"/></g>' +
     '<path d="M-10 9 Q0 17 10 9" fill="none" stroke="#8a5a12" stroke-width="3" stroke-linecap="round"/></svg>';
+  // Ciervo dibujado a mano: el 🦌 de casi todos los teléfonos tiene los cuernos chiquitos y no se entiende.
+  const CIERVO_ASTA = '<path d="M-8-13 Q-14-28-30-40 M-11-21 Q-22-21-30-28 M-14-28 Q-7-36-9-47 M-22-35 Q-19-43-22-49 M-28-39 Q-37-40-45-46"/>';
+  const CIERVO_OREJA = '<g class="oreja"><ellipse cx="-22" cy="-5" rx="10" ry="4.6" transform="rotate(-24 -22 -5)" fill="#9c5f2a"/>' +
+    '<ellipse cx="-22" cy="-5" rx="6" ry="2.4" transform="rotate(-24 -22 -5)" fill="#e9bf91"/></g>';
+  const CIERVO = '<svg class="ciervo" viewBox="-50 -50 100 100" aria-hidden="true">' +
+    `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#5a3a17" stroke-width="8">${CIERVO_ASTA}<g transform="scale(-1 1)">${CIERVO_ASTA}</g></g>` +
+    `<g stroke="#f4e4c1" stroke-width="4.6">${CIERVO_ASTA}<g transform="scale(-1 1)">${CIERVO_ASTA}</g></g></g>` +
+    `${CIERVO_OREJA}<g transform="scale(-1 1)">${CIERVO_OREJA}</g>` +
+    '<path d="M-15-4 Q-16-15 0-16 Q16-15 15-4 Q14 12 9 26 Q6 36 0 37 Q-6 36-9 26 Q-14 12-15-4Z" fill="#a8692f" stroke="#5a3a17" stroke-width="1.6"/>' +
+    '<path d="M-4-12 Q0-16 4-12 Q2-6 0-4 Q-2-6-4-12Z" fill="#f4e4c1" opacity="0.85"/>' +
+    '<ellipse cy="28" rx="9.5" ry="8.5" fill="#efd4a8"/><ellipse cy="24.5" rx="5.6" ry="3.8" fill="#2d1a0c"/>' +
+    '<circle cx="-1.8" cy="23.4" r="1.2" fill="#fff" opacity="0.7"/>' +
+    '<g fill="#2d1a0c"><circle cx="-7" cy="5" r="3.4"/><circle cx="7" cy="5" r="3.4"/></g>' +
+    '<g fill="#fff"><circle cx="-6" cy="3.8" r="1.2"/><circle cx="8" cy="3.8" r="1.2"/></g></svg>';
   const EMOTES = {
     risa: ['😂', '¡Ja ja!', 'Risa'],
     llanto: ['😭', '', 'Llanto'],
@@ -62,9 +76,10 @@
     canchero: ['😎', '', 'Canchero'],
     arriba: [SOL, '¡Vamo arriba!', 'Vamo arriba'],
     chau: ['👋', '¡Chau!', 'Chau'],
+    ciervo: [CIERVO, '', 'Ciervo'],
   };
   // Las que salen solas con un canto (no están en el menú de reacciones).
-  const CALL_EMOTES = { flor: ['🌸', '¡Flor!', 'Flor'] };
+  const CALL_EMOTES = { flor: ['🌺', '¡Flor!', 'Flor'] };
   const emoteOf = (k) => EMOTES[k] || CALL_EMOTES[k];
   // Adornos de algunas reacciones (lágrimas, vapor, zetas, chispas…).
   const EMOTE_FX = { flor: 4, llanto: 2, mate: 3, sueno: 3, pienso: 1, aplauso: 3, truco: 2, canchero: 1 };
@@ -1006,7 +1021,8 @@
     el.className = `entry ${e.kind}`;
     const who = e.name ? `<b style="color:${e.seat >= 0 ? SEAT_COLORS[e.seat] : 'inherit'}">${esc(e.name)}</b>` : '';
     if (e.kind === 'say') el.innerHTML = `${who}: <span class="txt">${esc(e.text)}</span>`;
-    else if (e.kind === 'chat') el.innerHTML = `${who}: ${esc(e.text)}`;
+    // El chat lleva su globito y va en cursiva: que nadie crea que «truco» escrito es un truco cantado.
+    else if (e.kind === 'chat') el.innerHTML = `<span class="chat-ico" aria-label="Chat">💬</span>${who}: <span class="txt">${esc(e.text)}</span>`;
     else if (e.kind === 'score') el.innerHTML = e.delta ? `⚠ ${scoreChange(e, who)}` : `${who} anotó ${esc(e.text)}`;
     else if (e.kind === 'sena') el.innerHTML = `${who} ${e.html}`;
     else if (e.kind === 'result' && e.items) el.textContent = resultLine(e.items);
