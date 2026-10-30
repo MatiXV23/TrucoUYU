@@ -170,7 +170,6 @@
         break;
       case 'say': showBubble(m.seat, m.text, 'say'); sfx('call'); break;
       case 'sena': onSena(m); break;
-      case 'mv': onRemoteMove(m); break;
       case 'kicked':
         leaveLocal();
         $('#lobbyStatus').textContent = 'Te sacaron de la sala.';
@@ -440,13 +439,13 @@
         el.classList.toggle('back', !c.s);
         el.classList.toggle('peek', !!c.s && !c.up);
       }
-      // Solo las cartas de la baza en juego llevan el color del dueño y se pueden acomodar.
-      el.classList.toggle('mine', canMove(c));
+      // Solo las cartas de la baza en juego llevan el color del dueño; tu última carta se puede dar vuelta.
+      el.classList.toggle('mine', canFlip(c));
       if (c.seat >= 0) el.style.setProperty('--owner', SEAT_COLORS[c.seat]);
       el.classList.toggle('owned', c.seat >= 0 && !c.past);
       el.style.zIndex = 10 + order.indexOf(c);
       el.title = c.s && c.up ? `${c.r} de ${SUIT_NAMES[c.s]}` : '';
-      if (!(drag && drag.id === c.id && drag.moved)) placeCard(el, c);
+      placeCard(el, c);
     }
     for (const [id, el] of cardEls) {
       if (!seen.has(id)) {
@@ -927,15 +926,6 @@
     addLogEntry({ kind: 'sena', seat: m.seat, name: seatName(m.seat), html: `${senaFace(sena)} ${esc(sena[2])}` });
   }
 
-  function onRemoteMove(m) {
-    const c = cardById(m.id);
-    if (!c) return;
-    c.x = m.x;
-    c.y = m.y;
-    const el = cardEls.get(m.id);
-    if (el && !(drag && drag.id === m.id)) placeCard(el, c);
-  }
-
   function onCursor(m) {
     if (!S) return;
     const color = m.seat >= 0 ? SEAT_COLORS[m.seat] : '#dddddd';
@@ -1053,7 +1043,7 @@
     return turn >= 0 ? `Le toca a ${seatName(turn)}.` : 'Ahora no se puede tirar.';
   }
 
-  async function playCard(id, up, pos) {
+  async function playCard(id, up) {
     if (playError()) return toast(playError());
     const c = cardById(id);
     const forced = !!c && mustHide(c);
@@ -1065,7 +1055,7 @@
     }
     selected = null;
     if (up && forced) toast('En la pico, las muestras van tapadas.');
-    send({ t: 'play', id, up: up && !forced, ...pos });
+    send({ t: 'play', id, up: up && !forced });
     $('#handWrap').classList.remove('peek');
   }
 
@@ -1085,14 +1075,14 @@
   $('#handToggle').addEventListener('click', () => setTucked(!prefs.tucked));
   setTucked(prefs.tucked);
 
-  // Tu última carta tirada se puede acomodar y dar vuelta, aunque sea de la baza anterior.
-  const canMove = (c) => !!c && seated() && c.seat === S.you.seat && (!c.past || c.last);
+  // Tu última carta tirada se puede dar vuelta, aunque sea de la baza anterior. Las cartas de la mesa no se mueven.
+  const canFlip = (c) => !!c && seated() && c.seat === S.you.seat && c.last;
   function tryFlip(c) {
-    if (c && c.seat === S.you.seat && c.last) send({ t: 'flip', id: c.id });
+    if (canFlip(c)) send({ t: 'flip', id: c.id });
   }
 
 
-  // ---------- Arrastre (mesa y mano) ----------
+  // ---------- Arrastre de la mano a la mesa ----------
 
   function overTable(e) {
     const w = clientToWorld(e.clientX, e.clientY);
@@ -1103,14 +1093,20 @@
     lastPointerType = e.pointerType;
   }, true);
 
+  // Doble toque en tu última carta de la mesa: darla vuelta.
   $('#cards').addEventListener('pointerdown', (e) => {
     const el = e.target.closest('.tcard');
-    if (!el || e.button !== 0 || !seated()) return;
+    if (!el || e.button !== 0) return;
     const c = cardById(el.dataset.id);
-    if (!canMove(c)) return;
+    if (!canFlip(c)) return;
     e.preventDefault();
-    const w = clientToWorld(e.clientX, e.clientY);
-    drag = { kind: 'table', id: c.id, el, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: w.x - c.x, oy: w.y - c.y, moved: false, last: 0 };
+    const now = performance.now();
+    if (now - (lastTap.get(c.id) || 0) < 350) {
+      lastTap.delete(c.id);
+      tryFlip(c);
+    } else {
+      lastTap.set(c.id, now);
+    }
   });
 
   $('#hand').addEventListener('pointerdown', (e) => {
@@ -1124,7 +1120,7 @@
       return;
     }
     e.preventDefault();
-    drag = { kind: 'hand', id: el.dataset.id, el, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+    drag = { id: el.dataset.id, el, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
   });
 
   window.addEventListener('pointermove', (e) => {
@@ -1135,35 +1131,14 @@
       drag.moved = true;
       hideTip();
       closeMenu();
-      if (drag.kind === 'table') {
-        drag.el.classList.add('dragging');
-        send({ t: 'grab', id: drag.id });
-      } else {
-        const c = cardById(drag.id);
-        ghost.innerHTML = c ? CardArt.face(c.s, c.r) : '';
-        ghost.style.width = `${drag.el.offsetWidth}px`;
-        ghost.hidden = false;
-        drag.el.classList.add('lifted');
-      }
-    }
-    if (drag.kind === 'table') {
       const c = cardById(drag.id);
-      if (!c) return;
-      const w = clientToWorld(e.clientX, e.clientY);
-      c.x = clamp(w.x - drag.ox, -1.05, 1.05);
-      c.y = clamp(w.y - drag.oy, -1.05, 1.05);
-      const p = toScreen(c.x, c.y);
-      drag.el.style.left = pct(p.x);
-      drag.el.style.top = pct(p.y);
-      const now = performance.now();
-      if (now - drag.last > 50) {
-        drag.last = now;
-        send({ t: 'mv', id: c.id, x: c.x, y: c.y });
-      }
-    } else {
-      ghost.style.left = `${e.clientX}px`;
-      ghost.style.top = `${e.clientY}px`;
+      ghost.innerHTML = c ? CardArt.face(c.s, c.r) : '';
+      ghost.style.width = `${drag.el.offsetWidth}px`;
+      ghost.hidden = false;
+      drag.el.classList.add('lifted');
     }
+    ghost.style.left = `${e.clientX}px`;
+    ghost.style.top = `${e.clientY}px`;
   });
 
   function endDrag(e, cancelled) {
@@ -1171,27 +1146,12 @@
     const d = drag;
     drag = null;
     const now = performance.now();
-    if (d.kind === 'table') {
-      d.el.classList.remove('dragging');
-      const c = cardById(d.id);
-      if (!c) return;
-      if (d.moved) send({ t: 'drop', id: d.id, x: c.x, y: c.y });
-      else if (!cancelled && now - (lastTap.get(d.id) || 0) < 350) {
-        lastTap.delete(d.id);
-        tryFlip(c);
-      } else if (!cancelled) {
-        lastTap.set(d.id, now);
-      }
-      return;
-    }
     ghost.hidden = true;
     d.el.classList.remove('lifted');
     if (cancelled) return;
+    // Soltada sobre la mesa se juega, y va sola a su lugar.
     if (d.moved) {
-      if (overTable(e)) {
-        const w = clientToWorld(e.clientX, e.clientY);
-        playCard(d.id, !e.shiftKey, { x: w.x, y: w.y });
-      }
+      if (overTable(e)) playCard(d.id, !e.shiftKey);
     } else if (now - (lastTap.get(d.id) || 0) < 350) {
       lastTap.delete(d.id);
       playCard(d.id, true);
