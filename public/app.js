@@ -70,6 +70,28 @@
     `<g fill="#262626"><g transform="translate(-14 -14) scale(0.95)">${BEBE}</g><g transform="translate(14 15) scale(0.95)">${BEBE}</g></g>` +
     '<path d="M-29 21 L29-21" stroke="#c4111c" stroke-width="9"/>' +
     '<circle r="41.5" fill="none" stroke="#c4111c" stroke-width="9"/><circle r="46.5" fill="none" stroke="#9a9a9a" stroke-width="1.4"/></svg>';
+  // Bambi: el cervatillo de la foto, dibujado por partes para que muevan orejas, cabeza y ojos por separado.
+  // Cada parte animada se dibuja alrededor de su (0,0), que es el punto sobre el que gira.
+  const BAMBI_OJO = (x, y) => `<g transform="translate(${x} ${y})"><ellipse rx="6.5" ry="6.9" fill="#d9a968"/>` +
+    '<g class="bb-ojo"><ellipse rx="5.6" ry="6" fill="#1c120d"/><circle cx="-1.8" cy="-2.2" r="1.9" fill="#fff"/><circle cx="1.9" cy="2.2" r="0.9" fill="#fff" opacity=".7"/></g></g>';
+  const BAMBI = '<svg class="bambi" viewBox="-50 -50 100 100" aria-hidden="true">' +
+    // Cuello: termina en el borde del círculo.
+    '<path d="M-22 41.5C-18 32-8 26 6 22C20 18 32 19 40 24.7A47 47 0 0 1-22 41.5Z" fill="#a9682f"/>' +
+    '<g fill="#fff4dc"><ellipse cx="12" cy="31" rx="2.1" ry="1.6"/><ellipse cx="23" cy="29.5" rx="1.7" ry="1.3"/><ellipse cx="31" cy="33" rx="1.5" ry="1.2"/><ellipse cx="4" cy="39" rx="1.7" ry="1.3"/><ellipse cx="18" cy="39" rx="1.8" ry="1.4"/></g>' +
+    '<g transform="translate(8 18)"><g class="bb-cabeza"><g transform="translate(-8 -18)">' +
+    // Oreja de atrás, hacia la derecha.
+    '<g transform="translate(12 8)"><g class="bb-oreja bb-oreja2"><path d="M0-9C8-18 22-22 32-20C30-8 20 6 3 9Q-3 0 0-9Z" fill="#a9682f"/><path d="M4-6C10-13 20-17 27-17C24-8 16 1 5 5Q1 0 4-6Z" fill="#7d5046"/></g></g>' +
+    // Oreja de arriba.
+    '<g transform="translate(-4 -16)"><g class="bb-oreja bb-oreja1"><path d="M-9 0C-8-14 4-28 15-31C19-20 14-6 8 3Q0 5-9 0Z" fill="#b5722f"/><path d="M-5-2C-4-13 5-23 12-26C14-17 10-7 5-1Q0 1-5-2Z" fill="#8a5a4e"/></g></g>' +
+    // Cara, de la nuca al hocico.
+    '<path d="M-14-17C-2-20 10-8 13 6C15 18 6 28-6 31C-16 34-28 40-36 37C-44 34-47 26-43 20C-39 13-34 4-31-6C-28-13-22-16-14-17Z" fill="#c07c37"/>' +
+    '<path d="M-20-9C-23 3-29 11-33 17C-25 15-17 8-13-1Z" fill="#8f5a28" opacity=".45"/>' +
+    '<path d="M-44 23C-38 29-26 33-13 30.5C-20 37-31 40-37 37C-43 35-46 29-44 23Z" fill="#f3e3c6"/>' +
+    '<g fill="#fff4dc"><ellipse cx="-2" cy="-4" rx="2.8" ry="2"/><ellipse cx="8" cy="9" rx="2.1" ry="2.8"/><ellipse cx="-8" cy="-11" rx="1.8" ry="1.3"/><ellipse cx="5" cy="1" rx="1.3" ry="1.7"/></g>' +
+    BAMBI_OJO(-23, -4) + BAMBI_OJO(-3, 17) +
+    '<ellipse cx="-36" cy="23" rx="7.6" ry="6" transform="rotate(-25 -36 23)" fill="#241a16"/><ellipse cx="-38.5" cy="20.8" rx="2.2" ry="1.3" transform="rotate(-25 -38.5 20.8)" fill="#fff" opacity=".55"/>' +
+    '<path d="M-33 29.5C-29 33.5-24 34-19.5 31.5" fill="none" stroke="#6b4423" stroke-width="1.3" stroke-linecap="round"/>' +
+    '</g></g></g></svg>';
   const EMOTES = {
     risa: ['😂', '¡Ja ja!', 'Risa'],
     llanto: ['😭', '', 'Llanto'],
@@ -85,12 +107,13 @@
     chau: ['👋', '¡Chau!', 'Chau'],
     ciervo: [CIERVO, '', 'Cervatillo'],
     nino: [NINO, '¡Muy niño!', 'Muy niño'],
+    bambi: [BAMBI, 'Muy Bambi', 'Muy Bambi'],
   };
   // Las que salen solas con un canto (no están en el menú de reacciones).
   const CALL_EMOTES = { flor: ['🌺', '¡Flor!', 'Flor'] };
   const emoteOf = (k) => EMOTES[k] || CALL_EMOTES[k];
   // Adornos de algunas reacciones (lágrimas, vapor, zetas, chispas…).
-  const EMOTE_FX = { flor: 4, llanto: 2, mate: 3, sueno: 3, pienso: 1, aplauso: 3, truco: 2, canchero: 1 };
+  const EMOTE_FX = { flor: 4, llanto: 2, mate: 3, sueno: 3, pienso: 1, aplauso: 3, truco: 2, canchero: 1, bambi: 3 };
   const EMOTE_GAP = 1500;
   const emoteFace = (k) => (emoteOf(k)[0].startsWith('<') ? emoteOf(k)[0] : `<span class="emote-ico">${emoteOf(k)[0]}</span>`);
 

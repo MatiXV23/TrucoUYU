@@ -1174,6 +1174,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 #menu .emo-pick .sol { width: 40px; height: 40px; }
 #menu .emo-pick .ciervo { width: 48px; height: 48px; object-fit: contain; }
 #menu .emo-pick .nino { width: 44px; height: 44px; }
+#menu .emo-pick .bambi { width: 48px; height: 48px; }
 @media (max-height: 520px) and (orientation: landscape) {
   #menu[data-key="emotes"] { grid-template-columns: repeat(6, auto); }
   #menu .emo-pick { width: 50px; height: 50px; font-size: 28px; }
@@ -1531,4 +1532,38 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
   40% { transform: rotate(10deg); }
   60% { transform: rotate(-6deg); }
   80% { transform: rotate(3deg); }
+}
+
+/* Muy Bambi: ladea la cabeza, sacude las orejas y pestañea, con corazones que suben. */
+.e-bambi .emote-fig { background: radial-gradient(circle at 35% 30%, #fdf6d8, #c4e5a4 62%, #6fa855); border-color: #f6d9a8; }
+.e-bambi .emote-cap { background: #8a4f1d; color: #fff4dc; }
+.emote .bambi { width: 104%; height: 104%; overflow: visible; filter: drop-shadow(0 2px 3px rgba(60, 35, 10, 0.35)); }
+.emote .bb-cabeza { animation: emoBambiHead 1.8s ease-in-out infinite; }
+.emote .bb-oreja { animation: emoBambiEar 1.2s ease-in-out infinite; }
+.emote .bb-oreja2 { animation-delay: 0.18s; }
+.emote .bb-ojo { animation: emoBambiBlink 2s linear infinite; }
+.e-bambi .fx::before { content: "♥"; }
+.e-bambi .fx { font-size: calc(var(--emo) * 0.22); color: #ff6f91; text-shadow: 0 1px 3px rgba(120, 20, 50, 0.5); opacity: 0; animation: emoBambiHeart 1.8s ease-out infinite; }
+.e-bambi .fx:nth-of-type(1) { top: 8%; left: -8%; }
+.e-bambi .fx:nth-of-type(2) { top: -6%; right: 2%; animation-delay: 0.6s; }
+.e-bambi .fx:nth-of-type(3) { top: 30%; right: -12%; animation-delay: 1.2s; }
+@keyframes emoBambiHead {
+  0%, 100% { transform: rotate(0); }
+  30% { transform: rotate(-9deg) translateY(-1.5px); }
+  65% { transform: rotate(6deg); }
+}
+@keyframes emoBambiEar {
+  0%, 45%, 100% { transform: rotate(0); }
+  58% { transform: rotate(-16deg); }
+  70% { transform: rotate(12deg); }
+  82% { transform: rotate(-7deg); }
+}
+@keyframes emoBambiBlink {
+  0%, 86%, 100% { transform: scaleY(1); }
+  91%, 94% { transform: scaleY(0.08); }
+}
+@keyframes emoBambiHeart {
+  0% { opacity: 0; transform: translateY(20%) scale(0.5); }
+  25% { opacity: 1; transform: translateY(-20%) scale(1.05); }
+  100% { opacity: 0; transform: translateY(-150%) scale(0.85) rotate(12deg); }
 }
