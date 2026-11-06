@@ -70,10 +70,10 @@
     `<g fill="#262626"><g transform="translate(-14 -14) scale(0.95)">${BEBE}</g><g transform="translate(14 15) scale(0.95)">${BEBE}</g></g>` +
     '<path d="M-29 21 L29-21" stroke="#c4111c" stroke-width="9"/>' +
     '<circle r="41.5" fill="none" stroke="#c4111c" stroke-width="9"/><circle r="46.5" fill="none" stroke="#9a9a9a" stroke-width="1.4"/></svg>';
-  // Bambi: el cervatillo de la foto, dibujado por partes para que muevan orejas, cabeza y ojos por separado.
+  // Bambi: el cervatillo de la foto, dibujado por partes para que orejas, cabeza, ojos y lengua se muevan cada uno por su lado.
   // Cada parte animada se dibuja alrededor de su (0,0), que es el punto sobre el que gira.
-  const BAMBI_OJO = (x, y) => `<g transform="translate(${x} ${y})"><ellipse rx="6.5" ry="6.9" fill="#d9a968"/>` +
-    '<g class="bb-ojo"><ellipse rx="5.6" ry="6" fill="#1c120d"/><circle cx="-1.8" cy="-2.2" r="1.9" fill="#fff"/><circle cx="1.9" cy="2.2" r="0.9" fill="#fff" opacity=".7"/></g></g>';
+  const BAMBI_OJO = (x, y, n) => `<g transform="translate(${x} ${y})"><ellipse rx="6.5" ry="6.9" fill="#d9a968"/>` +
+    `<g class="bb-ojo${n}"><ellipse rx="5.6" ry="6" fill="#1c120d"/><circle cx="-1.8" cy="-2.2" r="1.9" fill="#fff"/><circle cx="1.9" cy="2.2" r="0.9" fill="#fff" opacity=".7"/></g></g>`;
   const BAMBI = '<svg class="bambi" viewBox="-50 -50 100 100" aria-hidden="true">' +
     // Cuello: termina en el borde del círculo.
     '<path d="M-22 41.5C-18 32-8 26 6 22C20 18 32 19 40 24.7A47 47 0 0 1-22 41.5Z" fill="#a9682f"/>' +
@@ -88,10 +88,18 @@
     '<path d="M-20-9C-23 3-29 11-33 17C-25 15-17 8-13-1Z" fill="#8f5a28" opacity=".45"/>' +
     '<path d="M-44 23C-38 29-26 33-13 30.5C-20 37-31 40-37 37C-43 35-46 29-44 23Z" fill="#f3e3c6"/>' +
     '<g fill="#fff4dc"><ellipse cx="-2" cy="-4" rx="2.8" ry="2"/><ellipse cx="8" cy="9" rx="2.1" ry="2.8"/><ellipse cx="-8" cy="-11" rx="1.8" ry="1.3"/><ellipse cx="5" cy="1" rx="1.3" ry="1.7"/></g>' +
-    BAMBI_OJO(-23, -4) + BAMBI_OJO(-3, 17) +
+    BAMBI_OJO(-23, -4, 1) + BAMBI_OJO(-3, 17, 2) +
+    // Lengua afuera, colgando de la boca.
+    '<g transform="translate(-26 33)"><g class="bb-lengua"><path d="M-4.5-1C-5.5 6-4.5 12.5 0 13.5C4.5 12.5 5.5 6 4.5-1Z" fill="#ef7f96"/><path d="M0 1V9" stroke="#c9546f" stroke-width="1" stroke-linecap="round"/></g></g>' +
     '<ellipse cx="-36" cy="23" rx="7.6" ry="6" transform="rotate(-25 -36 23)" fill="#241a16"/><ellipse cx="-38.5" cy="20.8" rx="2.2" ry="1.3" transform="rotate(-25 -38.5 20.8)" fill="#fff" opacity=".55"/>' +
     '<path d="M-33 29.5C-29 33.5-24 34-19.5 31.5" fill="none" stroke="#6b4423" stroke-width="1.3" stroke-linecap="round"/>' +
     '</g></g></g></svg>';
+  // Trébol de 4 hojas: el tallo queda quieto y las hojas giran como un molinete.
+  const TREBOL_HOJA = (a) => `<g transform="rotate(${a})"><g class="tb-hoja"><path d="M0 0C-4-5-17-8-17-19C-17-27-6-28 0-20C6-28 17-27 17-19C17-8 4-5 0 0Z" fill="#3fa34d" stroke="#21672f" stroke-width="1.6" stroke-linejoin="round"/>` +
+    '<path d="M0-3V-18" stroke="#8fd694" stroke-width="1.8" stroke-linecap="round"/></g></g>';
+  const TREBOL = '<svg class="trebol" viewBox="-50 -50 100 100" aria-hidden="true">' +
+    '<path d="M0 0C2 14 8 26 16 38" fill="none" stroke="#21672f" stroke-width="5" stroke-linecap="round"/>' +
+    `<g class="tb-hojas">${[45, 135, 225, 315].map(TREBOL_HOJA).join('')}<circle r="3" fill="#21672f"/></g></svg>`;
   const EMOTES = {
     risa: ['😂', '¡Ja ja!', 'Risa'],
     llanto: ['😭', '', 'Llanto'],
@@ -108,12 +116,13 @@
     ciervo: [CIERVO, '', 'Cervatillo'],
     nino: [NINO, '¡Muy niño!', 'Muy niño'],
     bambi: [BAMBI, 'Muy Bambi', 'Muy Bambi'],
+    trebol: [TREBOL, 'Que OGT', 'Que OGT'],
   };
   // Las que salen solas con un canto (no están en el menú de reacciones).
   const CALL_EMOTES = { flor: ['🌺', '¡Flor!', 'Flor'] };
   const emoteOf = (k) => EMOTES[k] || CALL_EMOTES[k];
   // Adornos de algunas reacciones (lágrimas, vapor, zetas, chispas…).
-  const EMOTE_FX = { flor: 4, llanto: 2, mate: 3, sueno: 3, pienso: 1, aplauso: 3, truco: 2, canchero: 1, bambi: 3 };
+  const EMOTE_FX = { flor: 4, llanto: 2, mate: 3, sueno: 3, pienso: 1, aplauso: 3, truco: 2, canchero: 1, trebol: 2 };
   const EMOTE_GAP = 1500;
   const emoteFace = (k) => (emoteOf(k)[0].startsWith('<') ? emoteOf(k)[0] : `<span class="emote-ico">${emoteOf(k)[0]}</span>`);
 
