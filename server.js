@@ -1270,7 +1270,14 @@ function onMessage(ws, raw) {
   }
 }
 
+      // Tapar a propósito en la primera o la segunda es irse al mazo (solo él): no juega las siguientes.
+      // En la tercera no hay más para jugar, y las muestras de la pico van tapadas por obligación: esas no cuentan.
+      const leaves = !msg.up && !forcedDown && (gameOf(room, p.seat).plays[p.seat] || 0) < 2;
 // ---------- HTTP + WebSocket ----------
+      if (leaves) {
+        addLog(room, { kind: 'sys', text: `${p.name} jugó tapada y queda fuera de esta mano.` });
+        fold(room, p.seat);
+      }
 
 const server = http.createServer((req, res) => {
   let pathname;

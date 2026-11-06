@@ -1446,9 +1446,16 @@
     if (playError()) return toast(playError());
     const c = cardById(id);
     const forced = !!c && mustHide(c);
-    // Tirar tapada a propósito pide confirmación: la carta no vale para la baza.
+    // Tirar tapada a propósito pide confirmación: en la primera o la segunda es como irte al mazo (solo vos);
+    // en la tercera, la carta no vale para la baza.
     if (!up && !forced) {
-      const ok = await ask({ title: '¿Tirarla tapada?', text: 'Va boca abajo y no vale para ganar la baza.', ok: 'Tirar tapada' });
+      const left = myHand().length > 1;
+      const ok = await ask({
+        title: '¿Jugar tapada?',
+        text: left ? 'Es como irte al mazo: no jugás más esta mano.' : 'Va boca abajo y no vale para ganar la baza.',
+        ok: 'Jugar tapada',
+        danger: left,
+      });
       if (!ok) return;
       if (playError()) return toast(playError());
     }
