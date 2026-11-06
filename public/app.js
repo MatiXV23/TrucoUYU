@@ -359,6 +359,8 @@
     return t && t !== 'none' ? new DOMMatrixReadOnly(t) : null;
   }
   const tilted = () => !!viewMatrix();
+  // En el celular parado, además, la mano va encima de la mesa (en la computadora, abajo de ella).
+  const handOverTable = () => getComputedStyle($('#handBar')).position === 'absolute';
   function project(p) {
     const m = viewMatrix();
     if (!m) return p;
@@ -487,15 +489,18 @@
     const wrap = $('#tableWrap');
     const maxX = (wrap.offsetWidth / 2 - 60) / half;
     const maxY = (wrap.offsetHeight / 2 - 40) / half;
-    const isTilted = tilted();
+    const handOver = handOverTable();
+    // En la computadora, con la mesa inclinada, el lugar de enfrente puede subir hasta el medio de la barra de arriba,
+    // que está libre: si no, en pantallas petisas baja hasta sus propias cartas y se corre entero al costado.
+    const roof = tilted() && !handOver ? $('#topbar').offsetHeight : 0;
     let html = '';
     const first = firstWinners();
     for (let k = 0; k < S.mode; k++) {
       const pos = project(seatScreen(k, 0.94));
       pos.x = clamp(pos.x, -maxX, maxX);
-      pos.y = clamp(pos.y, -maxY, maxY);
+      pos.y = clamp(pos.y, -maxY - roof / half, maxY);
       // En perspectiva tu lugar queda debajo de tu mano: tu cartel va arriba de ella, a un costado.
-      if (k === mySeat && isTilted) {
+      if (k === mySeat && handOver) {
         const top = $('#hand').getBoundingClientRect().top - tableEl.getBoundingClientRect().top;
         pos.x = -maxX;
         pos.y = (top - 20) / half - 1;
@@ -539,10 +544,10 @@
     const box = wrap.getBoundingClientRect();
     const t = tableEl.getBoundingClientRect();
     // En perspectiva la mano está encima de la mesa: los carteles se quedan arriba de ella.
-    const floor = isTilted ? $('#hand').getBoundingClientRect().top : box.bottom;
+    const floor = handOver ? $('#hand').getBoundingClientRect().top : box.bottom;
     const inside = (r) => [
       Math.max(0, box.left + 4 - r.left) - Math.max(0, r.right - box.right + 4),
-      Math.max(0, box.top + 6 - r.top) - Math.max(0, r.bottom - floor + 4),
+      Math.max(0, box.top + 6 - roof - r.top) - Math.max(0, r.bottom - floor + 4),
     ];
     const els = $$('#seats .seat');
     const zones = els.map((_, k) => tricksBoxes(k, t, shown.has(k)));
@@ -1485,7 +1490,7 @@
   function inView(e) {
     const b = $('#tableWrap').getBoundingClientRect();
     // En perspectiva la mano está encima de la mesa: soltar sobre la mano no es jugar.
-    const bottom = tilted() ? Math.min(b.bottom, $('#hand').getBoundingClientRect().top) : b.bottom;
+    const bottom = handOverTable() ? Math.min(b.bottom, $('#hand').getBoundingClientRect().top) : b.bottom;
     return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= bottom;
   }
   function overTable(e) {

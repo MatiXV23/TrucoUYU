@@ -1507,6 +1507,49 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
   }
 }
 
+/* Computadora: un poco de la misma perspectiva, más suave. La mesa redonda se ve entera y con grosor en el borde
+   de adelante; como se aplasta a lo alto, puede ser más grande. La mano sigue abajo de la mesa, apenas en abanico. */
+@media (min-width: 901px) and (min-height: 521px) {
+  #topbar { position: relative; z-index: 40; } /* #table puede sobresalir de su fila: no le tapa los botones */
+  .plate { max-width: 190px; } /* que entre el nombre con la corona de la primera */
+  #roundTag { top: 65%; } /* arriba lo tapa la carta del que está enfrente */
+  /* Centrada a mano: es más alta que su fila y, si no, sobresale solo para abajo (los carteles se calculan desde el centro). */
+  #table {
+    --size: min(92cqw, 112cqh);
+    position: absolute;
+    width: var(--size);
+    left: calc(50% - var(--size) / 2);
+    top: calc(50% - var(--size) / 2);
+  }
+  #surface {
+    transform: translateY(calc(var(--size) * -0.065)) perspective(calc(var(--size) * 1.8)) rotateX(34deg);
+  }
+  #rim { box-shadow: 0 14px 0 #2e1b0e, 0 40px 60px rgba(0, 0, 0, 0.7), inset 0 2px 3px rgba(255, 220, 170, 0.25); }
+  .tcard { box-shadow: 0 2px 2px rgba(0, 0, 0, 0.5), 0 8px 12px rgba(0, 0, 0, 0.3); }
+  .tcard.owned { box-shadow: 0 0 0 2px var(--owner), 0 2px 2px rgba(0, 0, 0, 0.5), 0 8px 12px rgba(0, 0, 0, 0.3); }
+
+  #bottom { --hand-w: clamp(70px, 13dvh, 124px); }
+  #hand {
+    gap: 0;
+    transform: perspective(900px) rotateX(10deg);
+    transform-origin: 50% 100%;
+  }
+  .hcard {
+    margin-inline: calc(var(--hand-w) * -0.03);
+    transform-origin: 50% 130%;
+    rotate: calc(var(--fan, 0) * 4deg);
+  }
+  .hcard.selected { z-index: 3; }
+  .hand-actions { rotate: calc(var(--fan, 0) * -4deg); }
+  #handWrap.tucked #hand { transform: none; }
+  #handWrap.tucked .hcard { rotate: none; margin-inline: 4px; }
+
+  /* Mientras la arrastrás, la carta se achica y se va acostando sobre la mesa. */
+  #ghost {
+    transform: translate(-50%, -50%) perspective(800px) rotateX(calc(var(--lay, 0) * 30deg)) scale(calc(1.05 - var(--lay, 0) * 0.45));
+  }
+}
+
 /* Flor cantada: la flor se abre y caen pétalos. */
 .e-flor .emote-ico { animation: emoBloom 0.9s cubic-bezier(.2, 1.6, .4, 1) both, emoSway 2.4s ease-in-out 0.9s infinite; }
 .e-flor .fx::before { content: "🌺"; }
