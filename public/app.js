@@ -319,9 +319,37 @@
     const a = rad(myAngle());
     return { x: x * Math.cos(a) + y * Math.sin(a), y: -x * Math.sin(a) + y * Math.cos(a) };
   }
+  // En el celular parado el paño y las cartas se dibujan inclinados (#surface en style.css manda: acá se lee la
+  // matriz que quedó). Los carteles, globos y cursores van derechos, encima: project dice en qué punto de la
+  // pantalla cae un punto de la mesa, y unproject lo contrario. Sin inclinación, ambas devuelven lo mismo.
+  function viewMatrix() {
+    const t = getComputedStyle($('#surface')).transform;
+    return t && t !== 'none' ? new DOMMatrixReadOnly(t) : null;
+  }
+  const tilted = () => !!viewMatrix();
+  function project(p) {
+    const m = viewMatrix();
+    if (!m) return p;
+    const h = tableEl.offsetWidth / 2 || 1;
+    const [x, y] = [p.x * h, p.y * h];
+    const w = m.m14 * x + m.m24 * y + m.m44;
+    return { x: (m.m11 * x + m.m21 * y + m.m41) / w / h, y: (m.m12 * x + m.m22 * y + m.m42) / w / h };
+  }
+  function unproject(p) {
+    const m = viewMatrix();
+    if (!m) return p;
+    const h = tableEl.offsetWidth / 2 || 1;
+    const [a, b, c, d, e, f, g, k, l] = [m.m11, m.m21, m.m41, m.m12, m.m22, m.m42, m.m14, m.m24, m.m44];
+    const [x, y] = [p.x * h, p.y * h];
+    const X = (e * l - f * k) * x + (c * k - b * l) * y + b * f - c * e;
+    const Y = (f * g - d * l) * x + (a * l - c * g) * y + c * d - a * f;
+    const W = (d * k - e * g) * x + (b * g - a * k) * y + a * e - b * d;
+    return { x: X / W / h, y: Y / W / h };
+  }
   function clientToWorld(cx, cy) {
     const r = tableEl.getBoundingClientRect();
-    return toWorld(((cx - r.left) / r.width) * 2 - 1, ((cy - r.top) / r.height) * 2 - 1);
+    const p = unproject({ x: ((cx - r.left) / r.width) * 2 - 1, y: ((cy - r.top) / r.height) * 2 - 1 });
+    return toWorld(p.x, p.y);
   }
   function seatScreen(seat, r) {
     const rel = rad(seatAngle(seat) - myAngle());
@@ -400,10 +428,10 @@
   // ---------- Render ----------
 
   function render() {
+    renderHand(); // antes que los lugares: en perspectiva tu cartel se ubica según dónde empieza la mano
     renderSeats();
     renderCards();
     renderDeck();
-    renderHand();
     renderScore();
     renderTopbar();
     if (tipFor && !tipFor.isConnected) hideTip();
@@ -427,12 +455,19 @@
     const wrap = $('#tableWrap');
     const maxX = (wrap.offsetWidth / 2 - 60) / half;
     const maxY = (wrap.offsetHeight / 2 - 40) / half;
+    const isTilted = tilted();
     let html = '';
     const first = firstWinners();
     for (let k = 0; k < S.mode; k++) {
-      const pos = seatScreen(k, 0.94);
+      const pos = project(seatScreen(k, 0.94));
       pos.x = clamp(pos.x, -maxX, maxX);
       pos.y = clamp(pos.y, -maxY, maxY);
+      // En perspectiva tu lugar queda debajo de tu mano: tu cartel va arriba de ella, a un costado.
+      if (k === mySeat && isTilted) {
+        const top = $('#hand').getBoundingClientRect().top - tableEl.getBoundingClientRect().top;
+        pos.x = -maxX;
+        pos.y = (top - 20) / half - 1;
+      }
       const s = S.seats[k];
       const team = TEAM_COLORS[teamOf(k)];
       const rival = isPico() && mySeat >= 0 && k === rivalOf(mySeat);
@@ -471,9 +506,11 @@
     // Y si así queda encima de las cartas que jugó ese lugar (en el celular la mesa se ve de cerca), se corre al costado.
     const box = wrap.getBoundingClientRect();
     const t = tableEl.getBoundingClientRect();
+    // En perspectiva la mano está encima de la mesa: los carteles se quedan arriba de ella.
+    const floor = isTilted ? $('#hand').getBoundingClientRect().top : box.bottom;
     const inside = (r) => [
       Math.max(0, box.left + 4 - r.left) - Math.max(0, r.right - box.right + 4),
-      Math.max(0, box.top + 6 - r.top) - Math.max(0, r.bottom - box.bottom + 4),
+      Math.max(0, box.top + 6 - r.top) - Math.max(0, r.bottom - floor + 4),
     ];
     const els = $$('#seats .seat');
     const zones = els.map((_, k) => tricksBoxes(k, t, shown.has(k)));
@@ -518,8 +555,9 @@
       const ys = [];
       for (const r of [r0, r1]) {
         for (const s of [-0.23, 0.23]) {
-          xs.push(t.left + ((1 + u.x * r + v.x * s) / 2) * t.width);
-          ys.push(t.top + ((1 + u.y * r + v.y * s) / 2) * t.height);
+          const q = project({ x: u.x * r + v.x * s, y: u.y * r + v.y * s });
+          xs.push(t.left + ((1 + q.x) / 2) * t.width);
+          ys.push(t.top + ((1 + q.y) / 2) * t.height);
         }
       }
       return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
@@ -531,15 +569,17 @@
     const w = S.deckCount ? $('#deck').offsetWidth || ($('.tcard') || {}).offsetWidth : 0;
     if (!w) return NONE;
     const p = toScreen(S.deckPos.x, S.deckPos.y);
-    const cx = t.left + ((1 + p.x) / 2) * t.width;
-    const cy = t.top + ((1 + p.y) / 2) * t.height;
     const a = rad(S.deckPos.rot + myAngle());
     const xs = [];
     const ys = [];
     for (const x of [-1.85 * w - 10, 0.5 * w]) {
       for (const y of [-1.04 * w, 1.04 * w]) {
-        xs.push(cx + x * Math.cos(a) - y * Math.sin(a));
-        ys.push(cy + x * Math.sin(a) + y * Math.cos(a));
+        const q = project({
+          x: p.x + ((x * Math.cos(a) - y * Math.sin(a)) * 2) / t.width,
+          y: p.y + ((x * Math.sin(a) + y * Math.cos(a)) * 2) / t.height,
+        });
+        xs.push(t.left + ((1 + q.x) / 2) * t.width);
+        ys.push(t.top + ((1 + q.y) / 2) * t.height);
       }
     }
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
@@ -587,9 +627,10 @@
 
   // Flecha que señala al que le toca: va del lado del centro de la mesa y apunta a su cartel.
   function turnArrow(pos) {
-    const len = Math.hypot(pos.x, pos.y) || 1;
-    const ux = -pos.x / len;
-    const uy = -pos.y / len;
+    const mid = project({ x: 0, y: 0 });
+    const len = Math.hypot(pos.x - mid.x, pos.y - mid.y) || 1;
+    const ux = (mid.x - pos.x) / len;
+    const uy = (mid.y - pos.y) / len;
     const rot = (Math.atan2(ux, -uy) * 180) / Math.PI;
     return `<i class="turn-arrow" aria-hidden="true" data-ux="${ux.toFixed(3)}" data-uy="${uy.toFixed(3)}" style="--rot:${rot.toFixed(1)}deg"></i>`;
   }
@@ -816,6 +857,7 @@
       existing.delete(c.id);
       n.classList.toggle('selected', c.id === selected);
       n.style.setProperty('--owner', SEAT_COLORS[S.you.seat]);
+      n.style.setProperty('--fan', i - (hand.length - 1) / 2); // lugar en el abanico (solo en el celular parado)
       $$('.hand-actions', n).forEach((a) => a.remove());
       if (c.id === selected && c.s && myTurn()) {
         const up = mustHide(c) ? '' : '<button class="btn" data-act="up">Jugar</button>';
@@ -1096,7 +1138,7 @@
     el.dataset.seat = seat;
     if (html) el.innerHTML = text;
     else el.textContent = text;
-    const p = seatScreen(seat, 0.76);
+    const p = project(seatScreen(seat, 0.76));
     el.style.left = pct(p.x);
     el.style.top = pct(p.y);
     layer.appendChild(el);
@@ -1156,7 +1198,7 @@
     el.setAttribute('aria-label', `${seatName(seat)}: ${name}`);
     el.innerHTML = `<div class="emote-fig">${emoteFace(k)}${'<i class="fx"></i>'.repeat(EMOTE_FX[k] || 0)}</div>` +
       (caption ? `<div class="emote-cap">${caption}</div>` : '');
-    const p = seatScreen(seat, 0.5);
+    const p = project(seatScreen(seat, 0.5));
     el.style.left = pct(p.x);
     el.style.top = pct(p.y);
     layer.appendChild(el);
@@ -1247,7 +1289,8 @@
       c.key = key;
       c.el.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 1l5.5 14 2-6 6-2z" fill="${color}" stroke="#120d09"/></svg><span style="background:${color}">${esc(m.name)}</span>`;
     }
-    const p = toScreen(m.x, m.y);
+    const q = toScreen(m.x, m.y);
+    const p = project(q);
     c.el.style.left = pct(p.x);
     c.el.style.top = pct(p.y);
     c.el.classList.remove('idle');
@@ -1389,7 +1432,10 @@
     b.title = label;
     b.setAttribute('aria-label', label);
     $('#handWrap').classList.remove('peek');
-    if (S) renderHand();
+    if (S) {
+      renderHand();
+      renderSeats();
+    }
   }
   $('#handToggle').addEventListener('click', () => setTucked(!prefs.tucked));
   setTucked(prefs.tucked);
@@ -1406,7 +1452,9 @@
   // En el celular la mesa es más grande que la pantalla: lo que queda fuera de la vista (debajo de la mano) no cuenta.
   function inView(e) {
     const b = $('#tableWrap').getBoundingClientRect();
-    return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+    // En perspectiva la mano está encima de la mesa: soltar sobre la mano no es jugar.
+    const bottom = tilted() ? Math.min(b.bottom, $('#hand').getBoundingClientRect().top) : b.bottom;
+    return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= bottom;
   }
   function overTable(e) {
     const w = clientToWorld(e.clientX, e.clientY);
@@ -1463,6 +1511,11 @@
     }
     ghost.style.left = `${e.clientX}px`;
     ghost.style.top = `${e.clientY}px`;
+    // En perspectiva la carta se va acostando a medida que se acerca a la mesa (ver #ghost en style.css).
+    if (tilted()) {
+      const top = $('#hand').getBoundingClientRect().top;
+      ghost.style.setProperty('--lay', clamp((top - e.clientY) / (top * 0.35), 0, 1).toFixed(3));
+    }
   });
 
   function endDrag(e, cancelled) {

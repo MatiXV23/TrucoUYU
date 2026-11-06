@@ -235,6 +235,7 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
   user-select: none;
   -webkit-touch-callout: none;
 }
+#surface { position: absolute; inset: 0; }
 #rim {
   position: absolute;
   inset: 1%;
@@ -1346,6 +1347,162 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 /* Acostado, en la app instalada la franja opaca de arriba (ver body::before) tapaba el borde de la mesa y los carteles de arriba. */
 @media (max-height: 520px) and (orientation: landscape) and (display-mode: standalone) {
   #tableWrap { margin-top: 12px; }
+}
+
+/* Celular parado: la mesa en perspectiva, como sentado en ella. Solo se inclina #surface (paño, mazo y cartas
+   jugadas): #table sigue siendo un cuadrado derecho, y los carteles y globos van derechos encima, en el punto de
+   la pantalla donde cae cada lugar (project en app.js lee esta misma matriz). Tu mano va grande en primer plano,
+   encima de la mesa, en abanico y cortada abajo por la barra de los cantos. */
+@media (max-width: 640px) and (orientation: portrait) {
+  #tableWrap {
+    background:
+      radial-gradient(ellipse 90% 26cqh at 50% 0, rgba(255, 196, 120, 0.22), transparent 75%),
+      linear-gradient(#1f150e, #120c08 40%);
+  }
+  #game {
+    --hand-w: clamp(92px, min(31vw, 16dvh), 160px);
+    --hand-h: calc(var(--hand-w) * 1.54);
+    --bleed: calc(var(--hand-h) * 0.24);
+  }
+  /* --zoom: qué tan cerca (a lo ancho, tienen que entrar las cartas de los costados); --cap: lo mismo a lo alto,
+     para los celulares petisos: tus cartas jugadas y tu cartel tienen que entrar arriba de la mano.
+     --far: cuánto queda el borde de atrás del centro, en proporción al tamaño. */
+  #table {
+    --zoom: 1.4;
+    --cap: 1.6;
+    --tilt: 36deg;
+    --depth: 1.05;
+    --far: 0.316;
+    --size: min(100cqw * var(--zoom), (100cqh - var(--hand-h) + var(--bleed) - 122px) * var(--cap));
+  }
+  #table[data-n="6"], #table[data-n="4"].shown { --zoom: 1.34; }
+  #table[data-n="2"] { --zoom: 2.2; --cap: 2.2; --tilt: 50deg; --depth: 1.25; --far: 0.245; }
+  /* Al centro de la mesa se lo sube hasta que el borde de atrás queda a esa distancia de la barra de arriba. */
+  #surface {
+    transform: translateY(calc(var(--size) * var(--far) + 62px - 50cqh)) perspective(calc(var(--size) * var(--depth))) rotateX(var(--tilt));
+  }
+  /* El borde de adelante queda atrás de tu mano: la mesa sigue de largo hacia vos (redonda solo del lado de allá),
+     sin mover las posiciones, que se miden desde el centro. */
+  #rim {
+    inset: 1% 1% -40%;
+    border-radius: 50% 50% 0 0 / 35.3% 35.3% 0 0;
+    box-shadow: 0 -14px 34px rgba(0, 0, 0, 0.7), inset 0 2px 3px rgba(255, 220, 170, 0.25);
+  }
+  #felt { background: none; box-shadow: none; isolation: isolate; }
+  #felt::before, #felt::after { inset: 0 0 -45%; border-radius: 50% 50% 0 0 / 34.5% 34.5% 0 0; }
+  #felt::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    background: radial-gradient(ellipse 75% 60% at 50% 38%, #33915a 0%, #25743f 55%, #175131 100%);
+    box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.25), inset 0 14px 40px rgba(0, 0, 0, 0.55);
+  }
+  .tcard { box-shadow: 0 2px 2px rgba(0, 0, 0, 0.5), 0 8px 12px rgba(0, 0, 0, 0.3); }
+  .tcard.owned { box-shadow: 0 0 0 2px var(--owner), 0 2px 2px rgba(0, 0, 0, 0.5), 0 8px 12px rgba(0, 0, 0, 0.3); }
+
+  /* «Redonda» / «Pico», pintado en el paño: entre el mazo y tus cartas, que arriba lo tapa la carta de enfrente. */
+  #roundTag { top: 65%; }
+
+  /* Las cartas en la mano del que está enfrente se ven más: están a la vista, del otro lado de la mesa. */
+  .seat > .fan { height: 28px; padding-left: 6px; } /* que las cartas giradas no se corten en el borde */
+  .mini { width: 19px; height: 28px; margin-left: -8px; }
+  #table[data-n="2"] .seat > .fan { height: 34px; }
+  #table[data-n="2"] .mini { width: 23px; height: 34px; margin-left: -9px; }
+
+  /* La mano flota sobre la mesa; solo los cantos ocupan lugar abajo. */
+  #bottom {
+    display: block;
+    padding: 0;
+    --hand-w: inherit;
+    --above: calc(100% + var(--hand-h) - var(--bleed));
+  }
+  #bottom:has(#handWrap.tucked) { --bleed: 0px; --above: calc(100% + 36px); }
+  #bottom { overflow-x: clip; }
+  #handBar {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% - var(--bleed));
+    z-index: 1;
+    pointer-events: none;
+  }
+  .tools { position: absolute; left: 8px; bottom: calc(100% + 44px); pointer-events: auto; }
+  #handWrap { width: 100%; }
+  #handWrap.my-turn::before { inset: -34px -10px 20%; }
+  /* Que te toca ya lo dicen el aura y el cartel «Te toca». */
+  .seat.me > .turn-arrow { display: none; }
+  .seat.me .plate { max-width: 170px; }
+  #hand {
+    gap: 0;
+    padding-top: 0;
+    min-height: var(--hand-h);
+    transform: perspective(900px) rotateX(12deg);
+    transform-origin: 50% 100%;
+    pointer-events: none;
+  }
+  #hand .hcard, #hand .deal-here { pointer-events: auto; }
+  #hand .empty-hand { align-self: flex-start; margin-top: 8%; text-shadow: 0 1px 3px #000; color: var(--ink); }
+  #hand .deal-here.over { top: 38%; margin: 0; }
+  .hcard {
+    margin-inline: calc(var(--hand-w) * -0.09);
+    transform-origin: 50% 125%;
+    rotate: calc(var(--fan, 0) * 7deg);
+    box-shadow: 0 0 0 2px var(--owner, transparent), -4px 6px 14px rgba(0, 0, 0, 0.5);
+  }
+  .hcard.selected { z-index: 3; transform: translateY(-30px); }
+  /* Jugar / Tapada, derechos aunque la carta esté girada, en el lugar de «Te toca». */
+  .hand-actions { rotate: calc(var(--fan, 0) * -7deg); }
+  .hand-actions .btn { box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55); }
+  #bottom:has(.hand-actions) #pendingInfo { visibility: hidden; }
+  /* Sin animar el alto: tu cartel se ubica según dónde empieza la mano. */
+  #hand { transition: none; }
+  #handWrap.tucked #hand { transform: none; }
+  #handWrap.tucked .hcard { rotate: none; margin-inline: 4px; }
+  /* La flechita de esconder va sobre la punta de la mano; tus tantos, arriba, debajo de la sala. */
+  #handToggle { right: 4px; bottom: calc(var(--bleed) + 4px); background: rgba(20, 14, 9, 0.8); pointer-events: auto; }
+  #handInfo {
+    position: fixed;
+    left: 8px;
+    top: calc(env(safe-area-inset-top) + 60px);
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(20, 14, 9, 0.8);
+    color: var(--ink);
+    pointer-events: auto;
+  }
+  #handInfo:empty { display: none; }
+  #pendingInfo {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--above) + 50px); /* arriba de tu cartel, que el aviso puede ser largo */
+    translate: -50% 0;
+    z-index: 2;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    background: rgba(20, 14, 9, 0.88);
+  }
+
+  /* Los cantos: una barra de dos renglones, siempre del mismo alto, para que la mesa no salte. */
+  #calls {
+    position: relative;
+    z-index: 2;
+    background: #1a120c;
+    box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.55);
+    min-height: calc(2 * 40px + 2 * 6px + 14px); /* dos renglones y el salto invisible entre ellos */
+    align-content: center;
+    gap: 6px;
+    padding: 7px 8px max(7px, env(safe-area-inset-bottom));
+  }
+  #calls .btn { flex: 1 1 auto; min-height: 40px; }
+  /* Arriba lo que se canta en la mano; abajo las señas, las frases y el mazo. */
+  #calls::after { content: ""; flex-basis: 100%; height: 0; margin-block: -3px; order: 1; }
+  #calls [data-menu="senas"], #calls [data-menu="frases"], #calls [data-menu="emotes"], #calls [data-say="mazo"] { order: 2; }
+
+  /* Mientras la arrastrás, la carta se achica y se va acostando sobre la mesa. */
+  #ghost {
+    transform: translate(-50%, -50%) perspective(600px) rotateX(calc(var(--lay, 0) * 45deg)) scale(calc(1.05 - var(--lay, 0) * 0.55));
+  }
 }
 
 /* Flor cantada: la flor se abre y caen pétalos. */
