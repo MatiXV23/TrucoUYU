@@ -259,6 +259,7 @@
         }
         break;
       case 'state': onState(m); break;
+      case 'rooms': renderPublicRooms(m.rooms); break;
       case 'logs': $('#log').innerHTML = ''; m.entries.forEach(addLogEntry); break;
       case 'log':
         addLogEntry(m.entry);
@@ -303,8 +304,10 @@
       history.replaceState(null, '', `?sala=${room}`);
       $('#lobby').hidden = true;
       $('#game').hidden = false;
+      if (wantSeat && m.you.seat < 0) toast('Se llenó justo: quedaste mirando.');
+      wantSeat = false;
     }
-    if (selected && !S.cards.some((c) => c.id === selected && c.zone === 'hand')) selected = null;
+    if (selected &&!S.cards.some((c) => c.id === selected && c.zone === 'hand')) selected = null;
     render();
     if ($('#settings').open) renderSettings();
   }
@@ -330,6 +333,7 @@
     $('#game').hidden = true;
     $('#lobby').hidden = false;
     setInvite(false);
+    setRoomPublic(false);
     closeMenu();
   }
 
@@ -1344,6 +1348,7 @@
     else $('#confirmBody').textContent = text;
     $('#confirmOk').textContent = ok;
     $('#confirmOk').className = `btn ${danger ? 'no' : 'primary'}`;
+    $('#confirmOk').disabled = false;
     $('#confirmCancel').textContent = cancel;
     $('#confirmCancel').hidden = !cancel;
     closeMenu();
@@ -1945,12 +1950,106 @@
   });
   $$('.btn.mode').forEach((b) => b.addEventListener('click', () => {
     const name = requireName();
-    if (name) send({ t: 'join', create: true, mode: Number(b.dataset.mode), target: prefs.target, name, pid });
+    if (name) send({ t: 'join', create: true, mode: Number(b.dataset.mode), target: prefs.target, public: $('input[name="roomVis"][value="public"]').checked, name, pid });
   }));
   $('#createTarget').value = prefs.target;
   $('#createTarget').addEventListener('change', (e) => {
     prefs.target = Number(e.target.value);
     sset('localStorage', 'truco.target', String(prefs.target));
+  });
+
+  // Toda sala nace privada: "pública" hay que elegirlo cada vez, no queda recordado de la anterior.
+  function setRoomPublic(on) {
+    $(`input[name="roomVis"][value="${on ? 'public' : 'private'}"]`).checked = true;
+    $('#visHint').textContent = on ? 'Aparece en la entrada y puede entrar cualquiera.' : 'Solo se entra con el código o el enlace.';
+  }
+  $$('input[name="roomVis"]').forEach((r) => r.addEventListener('change', () => setRoomPublic(r.value === 'public')));
+  setRoomPublic(false);
+
+  // ---------- Salas públicas ----------
+
+  const MODE_NAMES = { 2: 'Mano a mano', 4: '2 contra 2', 6: '3 contra 3' };
+  let publicRooms = [];
+  let wantSeat = false; // entró por una fila que tenía lugar: si se llenó en el camino, se le avisa que quedó mirando
+
+  // La lista se actualiza sola: las filas se reusan por código y solo se toca lo que cambió, así un cambio
+  // no corta un toque a medio hacer, no pierde el foco ni mueve el scroll.
+  function renderPublicRooms(list) {
+    publicRooms = list;
+    const box = $('#roomsList');
+    const rows = new Map([...box.children].map((li) => [li.dataset.code, li]));
+    const off = !ws || ws.readyState !== 1;
+    let at = box.firstElementChild;
+    for (const r of list) {
+      let li = rows.get(r.code);
+      rows.delete(r.code);
+      if (!li) {
+        li = document.createElement('li');
+        li.dataset.code = r.code;
+        li.innerHTML = '<button class="btn room-row"></button>';
+      }
+      const full = r.seated >= r.mode;
+      const what = `${MODE_NAMES[r.mode]} · a ${r.target}`;
+      const html = `<span class="room-seats">${r.seated}/${r.mode}</span>
+        <span class="room-text"><strong>Sala de ${esc(r.host)}</strong><small>${what}${r.playing ? ' · <span class="room-playing">Jugando</span>' : ''}</small></span>
+        <span class="room-go">${full ? 'Mirar' : 'Entrar'} ›</span>`;
+      const btn = li.firstElementChild;
+      if (li.dataset.html !== html) {
+        li.dataset.html = html;
+        btn.innerHTML = html;
+        btn.classList.toggle('full', full);
+        btn.setAttribute('aria-label', `Sala de ${r.host}. ${what} puntos. ${r.seated} de ${r.mode} lugares ocupados.${r.playing ? ' Ya están jugando.' : ''} ${full ? 'Está llena: entrás a mirar.' : 'Entrar.'}`);
+      }
+      btn.disabled = off;
+      if (li === at) at = at.nextElementSibling;
+      else box.insertBefore(li, at);
+    }
+    for (const li of rows.values()) li.remove();
+    $('#roomsBlock').hidden = false;
+    $('#roomsEmpty').hidden = list.length > 0;
+  }
+
+  // Sin nombre, se lo pide en un modal y sigue a esa misma sala, sin tener que volver a tocarla.
+  async function askNameFor(r) {
+    const full = r.seated >= r.mode;
+    return ask({
+      title: '¿Cómo te llamás?',
+      html: `<p>Para ${full ? 'mirar la partida de' : 'entrar a la sala de'} ${esc(r.host)}.</p><input id="askName" maxlength="18" autocomplete="nickname" placeholder="Ej: Pocho" aria-label="Tu nombre">`,
+      ok: full ? 'Mirar' : 'Entrar',
+      onOpen: () => {
+        const input = $('#askName');
+        const okBtn = $('#confirmOk');
+        okBtn.disabled = true;
+        input.addEventListener('input', () => {
+          nameInput.value = input.value;
+          okBtn.disabled = !myName();
+        });
+        // Enter acá apretaría el primer botón del formulario, que es Cancelar.
+        input.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          if (myName()) okBtn.click();
+        });
+        input.focus();
+      },
+    });
+  }
+
+  async function enterPublicRoom(r) {
+    if (!myName() && !(await askNameFor(r))) return;
+    const name = requireName();
+    if (!name) return;
+    // Mientras escribía el nombre pudo cerrarse.
+    if (!publicRooms.some((x) => x.code === r.code)) return toast('Esa sala ya no está.');
+    wantSeat = r.seated < r.mode;
+    room = r.code;
+    send({ t: 'join', room: r.code, name, pid });
+  }
+
+  $('#roomsList').addEventListener('click', (e) => {
+    const li = e.target.closest('li');
+    const r = li && publicRooms.find((x) => x.code === li.dataset.code);
+    if (r) enterPublicRoom(r);
   });
 
   // Con ?sala=XXXX en el enlace se completa el código; si estabas en esa sala (o en alguna, al abrir la página sin

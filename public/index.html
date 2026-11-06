@@ -35,6 +35,12 @@
         <input id="nameInput" maxlength="18" autocomplete="nickname" placeholder="Ej: Pocho">
       </label>
 
+      <section class="lobby-block" id="roomsBlock" aria-labelledby="roomsTitle" hidden>
+        <h2 id="roomsTitle">Salas públicas</h2>
+        <ul class="rooms-list" id="roomsList"></ul>
+        <p class="rooms-empty" id="roomsEmpty">Ahora no hay ninguna abierta.</p>
+      </section>
+
       <section class="lobby-block" id="joinBlock">
         <h2 id="joinTitle">¿Tenés un código?</h2>
         <div class="row">
@@ -50,6 +56,11 @@
           <h2 id="createTitle">Crear una sala</h2>
           <select id="createTarget" class="select" aria-label="Puntos de la partida"><option value="20">A 20</option><option value="30">A 30</option><option value="40">A 40</option><option value="50">A 50</option><option value="60">A 60</option></select>
         </div>
+        <div class="vis" role="radiogroup" aria-label="Quién puede entrar a la sala" aria-describedby="visHint">
+          <label class="vis-opt"><input type="radio" name="roomVis" value="private" autocomplete="off" checked><span>Privada</span></label>
+          <label class="vis-opt"><input type="radio" name="roomVis" value="public" autocomplete="off"><span>Pública</span></label>
+        </div>
+        <p class="vis-hint" id="visHint">Solo se entra con el código o el enlace.</p>
         <div class="modes">
           <button class="btn mode" data-mode="2"><b>2</b><span class="mode-text"><strong>Mano a mano</strong><small>2 jugadores</small></span></button>
           <button class="btn mode" data-mode="4"><b>4</b><span class="mode-text"><strong>2 contra 2</strong><small>4 jugadores</small></span></button>

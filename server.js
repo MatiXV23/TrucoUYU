@@ -111,9 +111,10 @@ function newCode() {
   return code;
 }
 
-function createRoom(mode, target = 30) {
+function createRoom(mode, target = 30, isPublic = false) {
   const room = {
     code: newCode(),
+    public: isPublic, // las públicas aparecen en la entrada; a las privadas se llega solo con el código
     mode,
     seats: Array(mode).fill(null),
     players: new Map(),
@@ -864,6 +865,40 @@ function canAdmin(room, p) {
 function sync(room) {
   room.lastActive = Date.now();
   for (const p of room.players.values()) send(p.ws, viewFor(room, p));
+  if (room.public) announceRooms();
+}
+
+// ---------- Salas públicas ----------
+// La lista de la entrada: va a las conexiones que todavía no están en ninguna sala, así que no hace falta unirse
+// para verla. Una sala pública sin nadie conectado no se muestra: entrarías a una mesa vacía de gente que ya no está.
+
+const PUBLIC_ROOMS_MAX = 30;
+
+function publicRooms() {
+  const list = [];
+  for (const room of rooms.values()) {
+    if (!room.public || ![...room.players.values()].some((p) => p.connected)) continue;
+    const host = room.players.get(room.hostId);
+    list.push({ code: room.code, host: host ? host.name : '', mode: room.mode, target: room.target, seated: room.seats.filter(Boolean).length, playing: !!room.games });
+  }
+  // Primero las que tienen lugar; adentro de cada grupo, por antigüedad, así las filas no saltan cuando aparece una nueva.
+  return list.sort((a, b) => (a.seated >= a.mode) - (b.seated >= b.mode)).slice(0, PUBLIC_ROOMS_MAX);
+}
+
+const sendRooms = (ws) => send(ws, { t: 'rooms', rooms: publicRooms() });
+
+// sync() corre en cada jugada: se agrupan los cambios y solo se avisa si la lista cambió de verdad.
+let roomsTimer = null;
+let lastRooms = '';
+function announceRooms() {
+  if (roomsTimer) return;
+  roomsTimer = setTimeout(() => {
+    roomsTimer = null;
+    const data = JSON.stringify({ t: 'rooms', rooms: publicRooms() });
+    if (data === lastRooms) return;
+    lastRooms = data;
+    for (const ws of wss.clients) if (!ws.ctx && ws.readyState === 1) ws.send(data);
+  }, 250);
 }
 
 // ---------- Mensajes ----------
@@ -876,15 +911,19 @@ function onJoin(ws, msg) {
   const name = cleanName(msg.name);
   const pid = typeof msg.pid === 'string' && /^[a-z0-9]{8,40}$/i.test(msg.pid) ? msg.pid : null;
   if (!name || !pid) return send(ws, { t: 'error', msg: 'Falta tu nombre.' });
+  // Un doble toque en «crear» manda dos pedidos: vale el primero. Si no, la sala anterior queda abandonada y figura conectada.
+  if (msg.create && ws.ctx) return;
 
   let room;
   if (msg.create) {
     if (rooms.size >= MAX_ROOMS) return send(ws, { t: 'error', msg: 'El servidor está lleno. Probá en un rato.' });
-    room = createRoom(MODES.includes(msg.mode) ? msg.mode : 4, TARGETS.includes(msg.target) ? msg.target : 30);
+    room = createRoom(MODES.includes(msg.mode) ? msg.mode : 4, TARGETS.includes(msg.target) ? msg.target : 30, msg.public === true);
+    if (room.public) addLog(room, { kind: 'sys', text: 'Sala pública: aparece en la entrada y puede entrar cualquiera.' });
   } else {
     room = rooms.get(String(msg.room || '').toUpperCase().trim());
     if (!room) return send(ws, { t: 'error', msg: 'Esa sala no existe (o se cerró).', fatal: true });
     if (room.banned.has(pid)) return send(ws, { t: 'error', msg: 'Te sacaron de esta sala.', fatal: true });
+    if (ws.ctx && ws.ctx.room !== room) disconnected(ws); // una conexión está en una sola sala
   }
 
   let p = room.players.get(pid);
@@ -1044,6 +1083,7 @@ function onMessage(ws, raw) {
       setTyping(room, p, false);
       room.players.delete(p.id);
       ws.ctx = null;
+      sendRooms(ws);
       if (room.hostId === p.id) room.hostId = room.players.keys().next().value || null;
       addLog(room, { kind: 'sys', text: `${p.name} se fue de la sala.` });
       return sync(room);
@@ -1112,6 +1152,7 @@ function onMessage(ws, raw) {
       if (q.ws) {
         send(q.ws, { t: 'kicked' });
         q.ws.ctx = null;
+        sendRooms(q.ws);
       }
       addLog(room, { kind: 'sys', text: `${p.name} sacó a ${q.name} de la sala.` });
       return sync(room);
@@ -1330,29 +1371,32 @@ function lanUrls() {
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
 
+function disconnected(ws) {
+  const ctx = ws.ctx;
+  if (!ctx) return;
+  const p = ctx.room.players.get(ctx.pid);
+  if (p && p.ws === ws) {
+    setTyping(ctx.room, p, false);
+    p.ws = null;
+    p.connected = false;
+    sync(ctx.room);
+    // Bloquear el celular corta la conexión unos segundos: solo se avisa si no vuelve enseguida.
+    clearTimeout(p.goneTimer);
+    p.goneTimer = setTimeout(() => {
+      if (p.connected || !ctx.room.players.has(p.id)) return;
+      p.announcedGone = true;
+      addLog(ctx.room, { kind: 'sys', text: `${p.name} se desconectó.` });
+    }, 15000);
+  }
+}
+
 wss.on('connection', (ws) => {
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
   ws.on('message', (data) => onMessage(ws, data.toString()));
-  ws.on('close', () => {
-    const ctx = ws.ctx;
-    if (!ctx) return;
-    const p = ctx.room.players.get(ctx.pid);
-    if (p && p.ws === ws) {
-      setTyping(ctx.room, p, false);
-      p.ws = null;
-      p.connected = false;
-      sync(ctx.room);
-      // Bloquear el celular corta la conexión unos segundos: solo se avisa si no vuelve enseguida.
-      clearTimeout(p.goneTimer);
-      p.goneTimer = setTimeout(() => {
-        if (p.connected || !ctx.room.players.has(p.id)) return;
-        p.announcedGone = true;
-        addLog(ctx.room, { kind: 'sys', text: `${p.name} se desconectó.` });
-      }, 15000);
-    }
-  });
+  ws.on('close', () => disconnected(ws));
   send(ws, { t: 'hello', lan: lanUrls(), v: ASSET_VERSION });
+  sendRooms(ws);
 });
 
 setInterval(() => {

@@ -132,15 +132,41 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--gold); }
 .lobby-status { margin: 0; text-align: center; color: var(--muted); }
 .lobby-status:empty { display: none; }
 
-/* Sin invitación lo primero es crear la sala; con un enlace de invitación, entrar a esa sala. */
+/* Pública o privada: dos opciones de radio con pinta de botones. */
+.vis { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 10px; }
+.vis-opt { position: relative; cursor: pointer; }
+.lobby-card .vis-opt input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+.vis-opt span { display: grid; place-items: center; min-height: 40px; border-radius: 7px; font-weight: 600; color: var(--muted); transition: background 0.15s, color 0.15s; }
+.vis-opt input:checked + span { background: var(--gold); color: #2a1a06; }
+.vis-opt input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+.vis-hint { margin: 0; color: var(--muted); font-size: 13px; }
+
+/* Salas públicas: entran de a tres y pico, para que se note que hay más y crear siga a mano. */
+.rooms-list { list-style: none; margin: -3px; padding: 3px; display: grid; gap: 6px; max-height: 228px; overflow-y: auto; }
+.rooms-list:empty { display: none; }
+.lobby-card .btn.room-row { width: 100%; min-height: 58px; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 12px 7px 8px; text-align: left; }
+.room-seats { font: 700 19px Georgia, serif; color: var(--gold); text-align: center; }
+.room-text { display: grid; min-width: 0; }
+.room-text strong, .room-text small { overflow: hidden; text-overflow: ellipsis; }
+.room-text small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.room-playing { color: var(--hot); font-weight: 600; }
+.room-go { color: var(--gold); font-size: 13px; }
+.room-row.full .room-seats, .room-row.full .room-go { color: var(--muted); }
+.rooms-empty { margin: 0; color: var(--muted); font-size: 13px; }
+#askName { width: 100%; margin-top: 10px; font-size: 17px; }
+
+/* Sin invitación primero están las salas abiertas y crear una; con un enlace de invitación, entrar a esa sala. */
 .brand { order: 0; }
 .field { order: 1; }
-#createBlock { order: 2; }
-.divider { order: 3; }
-#joinBlock { order: 4; }
-.lobby-status { order: 5; }
+#roomsBlock { order: 2; }
+#createBlock { order: 3; }
+.divider { order: 4; }
+#joinBlock { order: 5; }
+.lobby-status { order: 6; }
 #lobby.invited #joinBlock { order: 2; }
+#lobby.invited .divider { order: 3; }
 #lobby.invited #createBlock { order: 4; }
+#lobby.invited #roomsBlock { order: 5; }
 #lobby.invited #joinBtn { flex: 1.4; }
 
 @media (max-width: 520px) {
@@ -1064,8 +1090,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
   .brand { grid-column: 1 / -1; flex-direction: row; text-align: left; padding: 0; }
   .brand img { width: 44px; height: 44px; }
   .brand h1 { font-size: 24px; }
-  .field, #joinBlock { grid-column: 1; }
-  #createBlock { grid-column: 2; grid-row: 2 / span 2; }
+  .field, #roomsBlock, #joinBlock { grid-column: 1; }
+  #createBlock { grid-column: 2; grid-row: 2 / span 3; }
+  .rooms-list { max-height: 132px; }
   .divider { display: none; }
   .lobby-status { grid-column: 1 / -1; }
   .lobby-card input, .lobby-card .btn { min-height: 46px; }
